@@ -81,3 +81,58 @@
 .kf-content strong {
   font-weight: 700;
 }
+.kf-content :is(ul, ol) {
+  margin: 0 0 0.75em;
+  padding: 0 0 0 1.7em;
+}
+.kf-content ul {
+  list-style: disc;
+}
+.kf-content ul ul {
+  list-style: circle;
+}
+.kf-content ol {
+  list-style: decimal;
+}
+.kf-content li > :is(p, ul, ol) {
+  margin-bottom: 0.25em;
+}
+.kf-content ul.kf-checklist {
+  padding-left: 0;
+  list-style: none;
+}
+.kf-content li > ul.kf-checklist {
+  padding-left: 1.7em;
+}
+/* Saved checklists draw their box here, so they need no JavaScript. */
+.kf-content .kf-checklist > li {
+  position: relative;
+  padding-left: 1.7em;
+}
+.kf-content .kf-checklist > li::before {
+  content: "";
+  position: absolute;
+  top: 0.3em;
+  left: 0.1em;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+.kf-content .kf-checklist > li[data-checked="true"]::after {
+  content: "";
+  position: absolute;
+  top: 0.42em;
+  left: 0.45em;
+  box-sizing: border-box;
+  width: 0.35em;
+  height: 0.6em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.kf-content a {
+  color: var(--kf-accent, var(--kf-auto-accent, revert));
+  text-decoration: underline;
+}

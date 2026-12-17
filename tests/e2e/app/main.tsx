@@ -87,7 +87,7 @@ function ThemeCase() {
 }
 
 const cases: Record<string, () => ReactNode> = {
-  controlled: () => <Controlled />,
+  controlled: () => <Controlled readOnly={params.has("readonly")} />,
   debounced: () => <Controlled delay={300} />,
   normalised: () => <Controlled back={(h) => h.replaceAll("</p>", "</p>\n")} />,
   external: () => (

@@ -1,11 +1,18 @@
 import type { Extension } from "../core/extension";
 import { base } from "./base";
 import { blocks } from "./blocks";
+import { checklist } from "./checklist";
 import { history } from "./history";
 import { indent } from "./indent";
+import { link } from "./link";
+import { lists } from "./lists";
 import { marks } from "./marks";
 import { textStyle } from "./text-style";
 
+/**
+ * Order matters: earlier extensions handle a key first, so lists come before blocks for Enter,
+ * and earlier marks are written outside later ones, so links wrap formatting.
+ */
 export function defaultExtensions(): Extension[] {
-  return [base(), history(), blocks(), indent(), marks(), textStyle()];
+  return [base(), history(), lists(), checklist(), blocks(), indent(), link(), marks(), textStyle()];
 }

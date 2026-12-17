@@ -61,3 +61,16 @@
 .kf .ProseMirror-selectednode {
   outline: 2px solid var(--kf-accent, var(--kf-auto-accent, currentColor));
 }
+.kf .kf-checklist > li::before,
+.kf .kf-checklist > li[data-checked="true"]::after {
+  content: none;
+}
+.kf .kf-checklist > li > input {
+  position: absolute;
+  top: 0.3em;
+  left: 0.1em;
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  accent-color: var(--kf-accent, var(--kf-auto-accent));
+}
