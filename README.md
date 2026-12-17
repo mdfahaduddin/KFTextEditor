@@ -104,7 +104,7 @@ Browsers cannot read images inside a Word document, so those must be added separ
 
 ### Keyboard
 
-Alt+F10 moves from the text to the toolbar, and Escape closes a menu. Ctrl+K (⌘K) adds a link. In a table, Tab and Shift+Tab move between cells, and Tab in the last cell adds a row. In a list, Tab and Shift+Tab nest and lift, and Ctrl+Enter ticks a checklist item.
+Alt+F10 moves from the text to the toolbar, and Escape closes a menu. Ctrl+K (⌘K) adds a link. In a table, Tab and Shift+Tab move between cells, and Tab in the last cell adds a row. Shift with an arrow key at the edge of a cell selects several cells, for example to merge them. In a list, Tab and Shift+Tab nest and lift, and Ctrl+Enter ticks a checklist item.
 
 ### Commands
 

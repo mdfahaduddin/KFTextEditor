@@ -27,6 +27,13 @@ export function safeColor(value: string): string | null {
     : null;
 }
 
+/** Writes a value the way browsers return it when the HTML is loaded again, so equal values stay equal. */
+export function asLoaded(property: string, value: string): string {
+  const { style } = document.createElement("span");
+  style.setProperty(property, value);
+  return style.getPropertyValue(property) || value;
+}
+
 export function safeFontSize(value: string): string | null {
   const size = value.trim();
   return /^\d+(\.\d+)?(px|pt|em|rem|%)$/.test(size) ? size : null;

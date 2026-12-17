@@ -4,7 +4,7 @@ import type { Extension, ExtensionCommand } from "../core/extension";
 import { icons } from "../ui/icons.generated";
 import { colorPicker, listPicker, type ListItem } from "../ui/pickers";
 import type { ToolbarItem } from "../ui/toolbar";
-import { safeColor, safeFontFamily, safeFontSize } from "../core/safe";
+import { asLoaded, safeColor, safeFontFamily, safeFontSize } from "../core/safe";
 
 type Check = (value: string) => string | null;
 
@@ -52,10 +52,10 @@ function setValue(type: MarkType, value: string | null): Command {
 }
 
 const command =
-  (type: MarkType, check: Check): ExtensionCommand =>
+  (type: MarkType, property: string, check: Check): ExtensionCommand =>
   (args) => {
     const value = typeof args === "string" ? check(args) : null;
-    return value === null && args !== null ? () => false : setValue(type, value);
+    return value === null && args !== null ? () => false : setValue(type, value && asLoaded(property, value));
   };
 
 // Names only: a font shows if the reader's device or the app has it.
@@ -131,10 +131,10 @@ export function textStyle(): Extension {
       colorItem("highlight", "setHighlight"),
     ],
     commands: ({ schema }) => ({
-      setTextColor: command(schema.marks.textColor, safeColor),
-      setHighlight: command(schema.marks.highlight, safeColor),
-      setFontFamily: command(schema.marks.fontFamily, safeFontFamily),
-      setFontSize: command(schema.marks.fontSize, safeFontSize),
+      setTextColor: command(schema.marks.textColor, "color", safeColor),
+      setHighlight: command(schema.marks.highlight, "background-color", safeColor),
+      setFontFamily: command(schema.marks.fontFamily, "font-family", safeFontFamily),
+      setFontSize: command(schema.marks.fontSize, "font-size", safeFontSize),
     }),
   };
 }

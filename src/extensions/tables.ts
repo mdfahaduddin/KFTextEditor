@@ -6,7 +6,7 @@ import {
 } from "prosemirror-tables";
 import type { Extension, ExtensionCommand } from "../core/extension";
 import { insertBlock } from "../core/insert";
-import { safeColor } from "../core/safe";
+import { asLoaded, safeColor } from "../core/safe";
 import { inTable, onTable } from "../core/table-selection";
 import { tablePopup } from "../ui/table-popup";
 import { commandItem } from "../ui/toolbar";
@@ -72,7 +72,7 @@ const insertTable: ExtensionCommand = (args) => {
 
 const setCellColor: ExtensionCommand = (args) => {
   const color = typeof args === "string" ? safeColor(args) : null;
-  return color === null && args !== null ? () => false : onTable(setCellAttr("background", color));
+  return color === null && args !== null ? () => false : onTable(setCellAttr("background", color && asLoaded("background-color", color)));
 };
 
 /** Tab goes to the next cell, and from the last one to a new row. Inside a table it never leaves the editor. */

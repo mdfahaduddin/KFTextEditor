@@ -3,6 +3,8 @@
 const textBlock = "p, h1, h2, h3, h4, h5, h6";
 const block = `${textBlock}, ul, ol, div, table, figure, blockquote, pre, hr, img, iframe`;
 
+/** Text that shows. A non-breaking space does. */
+const visible = /[^ \t\r\n]/;
 const lines = `${textBlock}, li, td, th`;
 
 /** The line break a block ends with, if any. Browsers do not show it: there is nothing after it. */
@@ -10,15 +12,43 @@ function lastBreak(block: Element): Element | null {
   let last: Node | null = block;
   while (last?.hasChildNodes()) {
     last = last.lastChild;
-    while (last && last.nodeType === 3 && !last.textContent!.trim() && last.previousSibling) last = last.previousSibling;
+    while (last && last.nodeType === 3 && !visible.test(last.textContent!) && last.previousSibling) last = last.previousSibling;
   }
   const element = last as Element | null;
   return element?.nodeName === "BR" && element.closest(lines) === block ? element : null;
 }
 
-/** Many editors save a blank line as `<p><br></p>`. Here the break would count as a second line. */
-function tidyLastBreaks(dom: ParentNode): void {
-  for (const block of dom.querySelectorAll(lines)) lastBreak(block)?.remove();
+const container = `${block}, li, td, th, tr, tbody, thead, tfoot, center, section, article`;
+
+/** What stands before or after a break on its line: nothing, something in the line, or another block. */
+function beside(br: Element, root: Node, side: "previousSibling" | "nextSibling"): "nothing" | "line" | "block" {
+  for (let at: Node = br; ; at = at.parentNode!) {
+    for (let next = at[side]; next; next = next[side]) {
+      if (next.nodeType === 3 && visible.test(next.textContent!)) return "line";
+      if (next.nodeType !== 1) continue;
+      const element = next as Element;
+      if (element.matches(container) || element.querySelector(container)) return "block";
+      if (element.matches("br, input") || element.querySelector("br, input") || element.textContent) return "line";
+    }
+    if (at.parentNode === root || (at.parentNode as Element).matches(container)) return "nothing";
+  }
+}
+
+/**
+ * Browsers do not show a break at the end of a line of text. Alone between blocks it is a blank line, which many
+ * editors save as `<p><br></p>` or `<div><br></div>`. Here both would count as one line more.
+ */
+function tidyBreaks(root: HTMLElement, document: Document): void {
+  for (const br of root.querySelectorAll("br")) {
+    if (br.closest("pre")) continue;
+    const after = beside(br, root, "nextSibling");
+    if (after === "line") continue;
+    const before = beside(br, root, "previousSibling");
+    const around = br.parentElement!.closest(container);
+    const isOnlyChild = before === "nothing" && after === "nothing" && around?.matches("li, td, th");
+    if (before === "line" || isOnlyChild || br.className || br.closest(textBlock)) br.remove();
+    else br.replaceWith(document.createElement("p"));
+  }
 }
 
 /** The opposite, for saving: a break someone added at the end shows only when another one follows it. */
@@ -161,7 +191,7 @@ function tidyTables(dom: ParentNode, document: Document): void {
   let allowed = mostPadding;
   for (const table of dom.querySelectorAll("table")) {
     if (table.caption?.textContent!.trim() || table.caption?.querySelector("img")) {
-      const text = document.createElement("p");
+      const text = document.createElement(table.caption.querySelector(block) ? "div" : "p");
       text.append(...table.caption.childNodes);
       table.before(text);
     }
@@ -231,23 +261,47 @@ function tidyCell(cell: HTMLTableCellElement, document: Document): void {
   }
 }
 
-/** A `<div>` with its own alignment or direction is a paragraph in all but name. */
+/**
+ * A `<div>` with its own alignment or direction is a paragraph in all but name. If it holds other blocks, they
+ * get its alignment and direction.
+ */
 function tidyDivs(dom: ParentNode, document: Document): void {
-  for (const div of dom.querySelectorAll<HTMLElement>("div[style*=align], div[align], div[dir]")) {
-    if (div.querySelector(block)) continue;
-    const paragraph = document.createElement("p");
-    paragraph.style.textAlign = div.style.textAlign || div.getAttribute("align") || "";
-    if (div.dir) paragraph.dir = div.dir;
-    paragraph.append(...div.childNodes);
-    div.replaceWith(paragraph);
+  for (const div of dom.querySelectorAll<HTMLElement>("div, center")) {
+    const align = div.style.textAlign || div.getAttribute("align") || (div.matches("center") ? "center" : "");
+    const dir = div.getAttribute("dir");
+    if (!align && !dir) continue;
+    const take = (element: HTMLElement) => {
+      if (align && !element.hasAttribute("align")) element.style.textAlign ||= align;
+      if (dir && !element.hasAttribute("dir")) element.setAttribute("dir", dir);
+      return element;
+    };
+    const paragraph = () => take(document.createElement("p"));
+    if (!div.querySelector(`${block}, center`)) {
+      const text = paragraph();
+      text.append(...div.childNodes);
+      div.replaceWith(text);
+      continue;
+    }
+    let text: HTMLElement | null = null; // what stands between the blocks
+    for (const child of [...div.childNodes]) {
+      const isBlock = child.nodeType === 1 && (child as Element).matches(`${block}, center`) && child.nodeName !== "IMG";
+      if (isBlock) {
+        text = null;
+        if ((child as Element).matches(`${textBlock}, div, center, figure`)) take(child as HTMLElement);
+      } else if (text || child.nodeName === "IMG" || visible.test(child.textContent!)) {
+        if (!text) child.before((text = paragraph()));
+        text.append(child);
+      }
+    }
   }
 }
 
 export function tidy(dom: Node): void {
   const root = dom as HTMLElement;
   const document = root.ownerDocument;
-  if (!root.querySelector("[data-pm-slice]") && !root.closest?.("[data-pm-slice]")) tidyLastBreaks(root); // not for our own copies
+  if (!root.querySelector("[data-pm-slice]") && !root.closest?.("[data-pm-slice]")) tidyBreaks(root, document); // not for our own copies
   tidyFonts(root, document);
+  tidyDivs(root, document);
   tidyImages(root, document);
   tidyNestedLists(root, document);
   tidyListItems(root, document);
@@ -255,5 +309,5 @@ export function tidy(dom: Node): void {
   const around = root.closest?.("table");
   if (around) tidyBackgrounds(around);
   tidyTables(root, document);
-  tidyDivs(root, document);
+  tidyDivs(root, document); // again, for those in cells with an alignment
 }

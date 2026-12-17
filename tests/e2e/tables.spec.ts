@@ -168,3 +168,16 @@ test("crooked tables with huge spans do not freeze the page", async ({ page }) =
   expect(time).toBeLessThan(3000);
   await expect(content(page)).toContainText("ab");
 });
+
+test("copied cells go into a cell that spans more rows", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "The WebKit build for Windows loses data that any page puts on the clipboard");
+  await open(page, "media", `<p>Figures for each region</p>${table}<p>and</p><table><tbody><tr><td rowspan="2"><p>MM</p></td><td><p>b1</p></td></tr><tr><td><p>b2</p></td></tr></tbody></table>`);
+  await dragCells(page, "aa", "bb");
+  await page.keyboard.press("Control+c");
+  await cell(page, "MM").click();
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Control+v");
+  await expect(content(page).locator("table").nth(1).locator("tr").first().locator("td")).toHaveText(["aa", "bb"]);
+  await expect(content(page).locator("table").nth(1).locator("tr").nth(1).locator("td")).toHaveText(["", "b2"]);
+  await expect(content(page).locator("table")).toHaveCount(2);
+});

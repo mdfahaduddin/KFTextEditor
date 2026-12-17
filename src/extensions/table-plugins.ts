@@ -27,8 +27,30 @@ function splitLastCell(cells: Cells, table: Node): { cells: Cells; rowspan: numb
   return { cells: { ...cells, rows }, rowspan, colspan };
 }
 
-/** Works around the engine, which throws when the last pasted cell spans several rows. */
-const pasteMergedLastCell = new Plugin({
+/** Splits the cells in some columns that reach from above a row into it. */
+function splitAbove(tr: Transaction, start: number, row: number, left: number, right: number): void {
+  const table = tr.doc.nodeAt(start - 1)!;
+  const map = TableMap.get(table);
+  if (row === 0 || row >= map.height) return;
+  const before = tr.mapping.maps.length;
+  for (let column = left; column < Math.min(right, map.width); column++) {
+    const pos = map.map[row * map.width + column];
+    if (map.map[(row - 1) * map.width + column] !== pos) continue;
+    const cell = table.nodeAt(pos)!;
+    const rect = map.findCell(pos);
+    const at = (place: number) => tr.mapping.slice(before).map(start + place);
+    tr.setNodeMarkup(at(pos), null, { ...cell.attrs, rowspan: row - rect.top });
+    const rest = cell.type.createAndFill({ ...cell.attrs, rowspan: rect.bottom - row })!;
+    tr.insert(at(map.positionAt(row, rect.left, table)), rest);
+    column = rect.right - 1;
+  }
+}
+
+/**
+ * Pastes cells into a table. The engine does most of it, but it puts cells in the wrong place when a cell there
+ * has to be split into rows, and throws when the last pasted cell spans several rows.
+ */
+const pasteCells = new Plugin({
   props: {
     handlePaste(view, _event, slice) {
       const { state } = view;
@@ -39,28 +61,29 @@ const pasteMergedLastCell = new Plugin({
       const table = $cell.node(-1);
       const start = $cell.start(-1);
       const map = TableMap.get(table);
-      const { selection } = state;
+      const { selection, tr } = state;
       const several = selection instanceof CellSelection;
       const rect = several
         ? map.rectBetween(selection.$anchorCell.pos - start, selection.$headCell.pos - start)
         : map.findCell($cell.pos - start);
       const fitting = several ? __clipCells(pasted, rect.right - rect.left, rect.bottom - rect.top) : pasted;
       const split = splitLastCell(fitting, table);
-      if (!split) return false;
-
-      let tr: Transaction | undefined;
-      __insertCells(state, (made) => (tr = made), start, rect, split.cells);
-      const after = TableMap.get(tr!.doc.nodeAt(start - 1)!);
-      const at = (row: number, column: number) => start + after.map[row * after.width + column];
       const [bottom, right] = [rect.top + fitting.height, rect.left + fitting.width];
-      const first = at(bottom - split.rowspan, right - split.colspan);
-      const merge = EditorState.create({
-        doc: tr!.doc,
-        selection: CellSelection.create(tr!.doc, first, at(bottom - 1, right - 1)),
-      });
-      mergeCells(merge, (made) => made.steps.forEach((step) => tr!.step(step)));
-      tr!.setSelection(CellSelection.create(tr!.doc, at(rect.top, rect.left), first));
-      view.dispatch(tr!.scrollIntoView().setMeta("paste", true).setMeta("uiEvent", "paste"));
+
+      splitAbove(tr, start, rect.top, rect.left, right);
+      splitAbove(tr, start, bottom, rect.left, right);
+      const add = (made: Transaction) => made.steps.forEach((step) => tr.step(step));
+      __insertCells(EditorState.create({ doc: tr.doc }), add, start, rect, split?.cells ?? fitting);
+      const after = TableMap.get(tr.doc.nodeAt(start - 1)!);
+      const at = (row: number, column: number) => start + after.map[row * after.width + column];
+      let last = at(bottom - 1, right - 1);
+      if (split) {
+        const first = at(bottom - split.rowspan, right - split.colspan);
+        mergeCells(EditorState.create({ doc: tr.doc, selection: CellSelection.create(tr.doc, first, last) }), add);
+        last = first;
+      }
+      tr.setSelection(CellSelection.create(tr.doc, at(rect.top, rect.left), last));
+      view.dispatch(tr.scrollIntoView().setMeta("paste", true).setMeta("uiEvent", "paste"));
       return true;
     },
   },
@@ -102,6 +125,6 @@ const ignoreBorderClicks = new Plugin({
 export const tablePlugins = (): Plugin[] => [
   ignoreBorderClicks,
   columnResizing({ cellMinWidth: 40, defaultCellMinWidth: defaultWidth }),
-  pasteMergedLastCell,
+  pasteCells,
   tableEditing(),
 ];

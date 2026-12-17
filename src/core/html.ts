@@ -81,6 +81,15 @@ export function parseHTML(html: string, schema: Schema): Node {
   return fixTables(EditorState.create({ doc }))?.doc ?? doc;
 }
 
+/** Code that was joined to a paragraph brings its line ends along. They show here, but not in HTML. */
+function writeLineEnds(dom: Element): void {
+  for (const element of [...dom.querySelectorAll("*")].filter((element) => !element.closest("pre")))
+    for (const text of [...element.childNodes])
+      if (text.nodeType === 3 && text.textContent!.includes("\n"))
+        (text as Text).replaceWith(
+          ...text.textContent!.split("\n").flatMap((line, i) => (i ? [element.ownerDocument.createElement("br"), line] : [line])));
+}
+
 /** Returns "" for an empty document, so required-field checks work. */
 export function serializeHTML(doc: Node): string {
   if (isEmptyDocument(doc)) return "";
@@ -88,6 +97,7 @@ export function serializeHTML(doc: Node): string {
   const container = target.createElement("div");
   const { content } = writeSpaces(doc);
   container.append(DOMSerializer.fromSchema(doc.type.schema).serializeFragment(content, { document: target }));
+  writeLineEnds(container);
   doubleLastBreaks(container);
   return container.innerHTML;
 }
