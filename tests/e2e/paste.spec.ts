@@ -63,7 +63,7 @@ test("Google Docs", async ({ page }) => {
 });
 
 test("Ctrl+C and Ctrl+V keep formatting, Ctrl+Shift+V pastes plain text", async ({ page, browserName }) => {
-  test.skip(browserName === "webkit", "Pasting by key does nothing in WebKit here. The cause is not known yet");
+  test.skip(browserName === "webkit", "The WebKit build for Windows loses data that any page puts on the clipboard");
   await open(page, "media", "<p><strong>bold</strong></p>");
   await content(page).click();
   await page.waitForTimeout(300);
