@@ -1,0 +1,62 @@
+import { inputRules, type InputRule } from "prosemirror-inputrules";
+import { keymap } from "prosemirror-keymap";
+import { Schema, type MarkSpec, type NodeSpec } from "prosemirror-model";
+import type { Command, Plugin } from "prosemirror-state";
+
+/** Builds a command from optional arguments. Validate `args`: they come from app code. */
+export type ExtensionCommand = (args?: unknown) => Command;
+
+export interface ExtensionContext {
+  schema: Schema;
+}
+
+/** One editor feature. Built-in features use this same interface. */
+export interface Extension {
+  name: string;
+  nodes?: Record<string, NodeSpec>;
+  marks?: Record<string, MarkSpec>;
+  commands?(ctx: ExtensionContext): Record<string, ExtensionCommand>;
+  keys?(ctx: ExtensionContext): Record<string, Command>;
+  inputRules?(ctx: ExtensionContext): InputRule[];
+  plugins?(ctx: ExtensionContext): Plugin[];
+}
+
+export interface Combined {
+  schema: Schema;
+  commands: Record<string, ExtensionCommand>;
+  plugins: Plugin[];
+}
+
+function addUnique<T>(target: Record<string, T>, source: Record<string, T> | undefined, kind: string) {
+  for (const [name, value] of Object.entries(source ?? {})) {
+    if (Object.hasOwn(target, name)) throw new Error(`Duplicate ${kind} "${name}"`);
+    target[name] = value;
+  }
+}
+
+export function combineExtensions(extensions: Extension[]): Combined {
+  const names = new Set<string>();
+  const nodes: Record<string, NodeSpec> = {};
+  const marks: Record<string, MarkSpec> = {};
+  for (const extension of extensions) {
+    if (names.has(extension.name)) throw new Error(`Duplicate extension "${extension.name}"`);
+    names.add(extension.name);
+    addUnique(nodes, extension.nodes, "node");
+    addUnique(marks, extension.marks, "mark");
+  }
+
+  const schema = new Schema({ nodes, marks });
+  const ctx: ExtensionContext = { schema };
+  const commands: Record<string, ExtensionCommand> = {};
+  for (const extension of extensions) addUnique(commands, extension.commands?.(ctx), "command");
+
+  return {
+    schema,
+    commands,
+    plugins: [
+      ...extensions.flatMap((e) => e.plugins?.(ctx) ?? []),
+      inputRules({ rules: extensions.flatMap((e) => e.inputRules?.(ctx) ?? []) }),
+      ...extensions.flatMap((e) => (e.keys ? [keymap(e.keys(ctx))] : [])),
+    ],
+  };
+}
