@@ -188,7 +188,8 @@ export function blocks(): Extension {
           (state.selection.$from.parent.type === code_block ? changeType(paragraph) : changeType(code_block))(
             state, dispatch, view),
         insertHorizontalRule: () => (state, dispatch) => {
-          if (state.selection.$from.parent.type.spec.code) return false;
+          const { $from, ranges } = state.selection;
+          if ($from.parent.type.spec.code || ranges.length > 1) return false;
           dispatch?.(addRule(state.tr, schema));
           return true;
         },

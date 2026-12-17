@@ -1,10 +1,11 @@
 // Word copies a list as ordinary paragraphs, or as one list per item. This turns them back into lists.
 
+import { readMarker } from "./list-marker";
+
 interface Item {
   level: number;
-  ordered: boolean;
-  /** The number in front of the item, when it is one. */
-  number: number | null;
+  /** The numbers its marker can mean. None for a bullet. */
+  numbers: number[];
   content: Node[];
 }
 
@@ -23,39 +24,42 @@ function takeMarker(paragraph: HTMLElement): string {
   return text.trim();
 }
 
-function itemFromParagraph(paragraph: HTMLElement): Item {
+/** Null if the paragraph has a marker that only text can show. It then stays a paragraph. */
+function itemFromParagraph(paragraph: HTMLElement): Item | null {
   const level = Number(listStyle.exec(styleOf(paragraph))![1]);
-  const marker = takeMarker(paragraph);
+  const text = takeMarker(paragraph);
+  const marker = readMarker(text);
+  if (marker.kind === "text") {
+    paragraph.prepend(`${text} `);
+    return null;
+  }
   paragraph.style.marginLeft = "";
-  return {
-    level,
-    ordered: /[\p{L}\p{N}][.)]|^\p{N}+$/u.test(marker),
-    number: /\d/.test(marker) ? Number(marker.match(/\d+/g)!.pop()) : null,
-    content: [paragraph],
-  };
+  return { level, numbers: marker.kind === "number" ? marker.values : [], content: [paragraph] };
 }
 
 const itemsFromWebList = (list: HTMLElement): Item[] =>
   [...list.children].map((item, i) => ({
     level: Number(item.getAttribute("data-aria-level")) || 1,
-    ordered: list.tagName === "OL",
-    number: list.tagName === "OL" ? (list as HTMLOListElement).start + i : null,
+    numbers: list.tagName === "OL" ? [(list as HTMLOListElement).start + i] : [],
     content: [...item.childNodes],
   }));
 
 function buildLists(items: Item[], document: Document): HTMLElement[] {
   const roots: HTMLElement[] = [];
-  let open: { list: HTMLElement; level: number }[] = [];
-  for (const { level, ordered, number, content } of items) {
+  /** The lists around the current item, outermost first, with the number each expects next. */
+  let open: { list: HTMLElement; level: number; next: number }[] = [];
+  for (const { level, numbers, content } of items) {
     while (open.length > 1 && open[open.length - 1].level > level) open.pop();
     let last = open[open.length - 1];
     if (last && last.level > level) last.level = level; // the list started at a deeper level than this item
 
-    const tag = ordered ? "OL" : "UL";
-    const goesOn = last?.level === level && last.list.tagName === tag && !(ordered && number === 1);
+    const tag = numbers.length ? "OL" : "UL";
+    const goesOn =
+      last?.level === level && last.list.tagName === tag && (tag === "UL" || numbers.includes(last.next));
     if (!goesOn) {
       const list = document.createElement(tag);
-      if (number !== null && number !== 1) list.setAttribute("start", String(number));
+      const start = numbers[0] ?? 1;
+      if (start !== 1) list.setAttribute("start", String(start));
       if (last?.level === level) open.pop();
       const parent = open[open.length - 1]?.list.lastElementChild;
       if (parent) parent.append(list);
@@ -63,13 +67,21 @@ function buildLists(items: Item[], document: Document): HTMLElement[] {
         roots.push(list);
         open = [];
       }
-      open.push((last = { list, level }));
+      open.push((last = { list, level, next: start }));
     }
     const item = document.createElement("li");
     item.append(...content);
     last.list.append(item);
+    last.next++;
   }
   return roots;
+}
+
+/** The element after this one, unless there is text in between. */
+function neighbour(element: Element): Node | null {
+  let next = element.nextSibling;
+  while (next && (next.nodeType === 8 || (next.nodeType === 3 && !next.textContent!.trim()))) next = next.nextSibling;
+  return next;
 }
 
 /** Runs of neighbouring elements. */
@@ -77,7 +89,7 @@ function runs(elements: HTMLElement[]): HTMLElement[][] {
   const result: HTMLElement[][] = [];
   for (const element of elements) {
     const run = result[result.length - 1];
-    if (run && run[run.length - 1].nextElementSibling === element) run.push(element);
+    if (run && neighbour(run[run.length - 1]) === element) run.push(element);
     else result.push([element]);
   }
   return result;
@@ -97,7 +109,12 @@ export function rebuildWordLists(document: Document): void {
     run.forEach((element) => element.parentElement === place.parentElement && element.remove());
     place.replaceWith(...lists);
   };
-  for (const run of runs(marked.filter((e) => !isHeading(e)))) replace(run, run.map(itemFromParagraph));
+  const items = new Map<HTMLElement, Item>();
+  for (const paragraph of marked) {
+    const item = isHeading(paragraph) ? null : itemFromParagraph(paragraph);
+    if (item) items.set(paragraph, item);
+  }
+  for (const run of runs([...items.keys()])) replace(run, run.map((paragraph) => items.get(paragraph)!));
 
   for (const wrapper of document.querySelectorAll(".ListContainerWrapper")) wrapper.replaceWith(...wrapper.childNodes);
   const webLists = [...document.querySelectorAll<HTMLElement>("ul, ol")].filter((list) =>

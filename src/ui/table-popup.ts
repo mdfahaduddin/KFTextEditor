@@ -1,5 +1,5 @@
-import { isInTable } from "prosemirror-tables";
 import type { Editor } from "../core/editor";
+import { inTable } from "../core/table-selection";
 import { el, moveFocus } from "./dom";
 import { colorPicker } from "./pickers";
 
@@ -43,6 +43,10 @@ const menu = [
 
 /** The commands for the table around the cursor. */
 function tableMenu(editor: Editor, close: () => void): HTMLElement {
+  // After Ctrl+A, select the cells, so that they stay selected while the menu has the focus.
+  const { state } = editor.view;
+  const { selection } = inTable(state)!;
+  if (selection !== state.selection) editor.view.dispatch(state.tr.setSelection(selection));
   const run = (command: string, args?: unknown) => {
     close();
     editor.focus();
@@ -76,4 +80,4 @@ function tableMenu(editor: Editor, close: () => void): HTMLElement {
 }
 
 export const tablePopup = (editor: Editor, close: () => void): HTMLElement =>
-  (isInTable(editor.view.state) ? tableMenu : sizePicker)(editor, close);
+  (inTable(editor.view.state) ? tableMenu : sizePicker)(editor, close);

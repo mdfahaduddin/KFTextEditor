@@ -44,8 +44,8 @@ export function marks(): Extension {
       style("text-decoration", /\bline-through\b/),
       style("text-decoration-line", /\bline-through\b/),
     ]),
-    subscript: mark("sub", [], { excludes: "subscript superscript" }),
-    superscript: mark("sup", [], { excludes: "subscript superscript" }),
+    subscript: mark("sub", [style("vertical-align", /^sub$/)], { excludes: "subscript superscript" }),
+    superscript: mark("sup", [style("vertical-align", /^super$/)], { excludes: "subscript superscript" }),
     code: mark("code", [], {
       code: true,
       excludes: "code bold italic underline strike subscript superscript textColor highlight fontFamily fontSize",

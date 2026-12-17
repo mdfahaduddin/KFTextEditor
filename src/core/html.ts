@@ -77,7 +77,7 @@ const writeSpaces = (doc: Node) =>
 export function parseHTML(html: string, schema: Schema): Node {
   const inert = new window.DOMParser().parseFromString(html, "text/html");
   const doc = readSpaces(modelParser(schema).parse(inert.body));
-  // Adds missing cells now. Otherwise that would happen with the first edit, as if the user had done it.
+  // Repairs what is left to repair in tables now, not with the first edit, as if the user had done it.
   return fixTables(EditorState.create({ doc }))?.doc ?? doc;
 }
 

@@ -27,6 +27,7 @@ export function base(): Extension {
     },
     keys: ({ schema }) => ({
       "Shift-Enter": chainCommands(newlineInCode, (state, dispatch) => {
+        if (state.selection.ranges.length > 1) return true; // it would delete the text of all selected table cells
         dispatch?.(state.tr.replaceSelectionWith(schema.nodes.hard_break.create()).scrollIntoView());
         return true;
       }),

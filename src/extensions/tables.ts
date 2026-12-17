@@ -1,14 +1,16 @@
 import type { Node } from "prosemirror-model";
 import { TextSelection, type Command } from "prosemirror-state";
 import {
-  addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, columnResizing, deleteColumn, deleteRow, goToNextCell,
-  isInTable, mergeCells, setCellAttr, splitCell, tableEditing, tableNodes, toggleHeader,
+  addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteColumn, deleteRow, goToNextCell, isInTable,
+  mergeCells, setCellAttr, splitCell, tableNodes, toggleHeader,
 } from "prosemirror-tables";
 import type { Extension, ExtensionCommand } from "../core/extension";
 import { insertBlock } from "../core/insert";
 import { safeColor } from "../core/safe";
+import { inTable, onTable } from "../core/table-selection";
 import { tablePopup } from "../ui/table-popup";
 import { commandItem } from "../ui/toolbar";
+import { tablePlugins } from "./table-plugins";
 
 /** Deletes the table around the cursor. Leaves an empty paragraph if nothing else is there. */
 const deleteTable: Command = (state, dispatch) => {
@@ -18,9 +20,16 @@ const deleteTable: Command = (state, dispatch) => {
     if (!dispatch) return true;
     const { tr } = state;
     const [from, to] = [$head.before(depth), $head.after(depth)];
-    if ($head.node(depth - 1).childCount === 1) tr.replaceWith(from, to, state.schema.nodes.paragraph.create());
-    else tr.delete(from, to);
-    dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(from + 1))).scrollIntoView());
+    const parent = $head.node(depth - 1);
+    const index = $head.index(depth - 1);
+    if (parent.childCount > 1) tr.delete(from, to);
+    const isText = (node: Node | null) => !!node?.isTextblock;
+    if (parent.childCount === 1) tr.replaceWith(from, to, state.schema.nodes.paragraph.create());
+    else if (!isText(parent.maybeChild(index - 1)) && !isText(parent.maybeChild(index + 1)))
+      tr.insert(from, state.schema.nodes.paragraph.create()); // between images, for example, there is no place to type
+    const $at = tr.doc.resolve(from);
+    const place = $at.nodeAfter?.isTextblock ? TextSelection.near($at, 1) : TextSelection.near($at, -1);
+    dispatch(tr.setSelection(place).scrollIntoView());
     return true;
   }
   return false;
@@ -63,7 +72,7 @@ const insertTable: ExtensionCommand = (args) => {
 
 const setCellColor: ExtensionCommand = (args) => {
   const color = typeof args === "string" ? safeColor(args) : null;
-  return color === null && args !== null ? () => false : setCellAttr("background", color);
+  return color === null && args !== null ? () => false : onTable(setCellAttr("background", color));
 };
 
 /** Tab goes to the next cell, and from the last one to a new row. Inside a table it never leaves the editor. */
@@ -132,28 +141,28 @@ export function tables(): Extension {
     },
     commands: () => ({
       insertTable,
-      deleteTable: () => deleteTable,
-      addRowBefore: () => addRowBefore,
-      addRowAfter: () => addRowAfter,
-      addColumnBefore: () => addColumnBefore,
-      addColumnAfter: () => addColumnAfter,
-      deleteRow: () => deletePart(deleteRow),
-      deleteColumn: () => deletePart(deleteColumn),
-      mergeCells: () => mergeCells,
-      splitCell: () => splitCell,
-      toggleHeaderRow: () => toggleHeader("row"),
-      toggleHeaderColumn: () => toggleHeader("column"),
+      deleteTable: () => onTable(deleteTable),
+      addRowBefore: () => onTable(addRowBefore),
+      addRowAfter: () => onTable(addRowAfter),
+      addColumnBefore: () => onTable(addColumnBefore),
+      addColumnAfter: () => onTable(addColumnAfter),
+      deleteRow: () => onTable(deletePart(deleteRow)),
+      deleteColumn: () => onTable(deletePart(deleteColumn)),
+      mergeCells: () => onTable(mergeCells),
+      splitCell: () => onTable(splitCell),
+      toggleHeaderRow: () => onTable(toggleHeader("row")),
+      toggleHeaderColumn: () => onTable(toggleHeader("column")),
       setCellColor,
     }),
     keys: () => ({ Tab: tab, "Shift-Tab": shiftTab }),
     toolbar: [
       commandItem("table", "insertTable", {
-        isEnabled: (editor) => isInTable(editor.view.state) || editor.can("insertTable", { rows: 1, cols: 1 }),
-        isActive: (editor) => isInTable(editor.view.state),
+        isEnabled: (editor) => !!inTable(editor.view.state) || editor.can("insertTable", { rows: 1, cols: 1 }),
+        isActive: (editor) => !!inTable(editor.view.state),
         run: undefined,
         popup: tablePopup,
       }),
     ],
-    plugins: () => [columnResizing({ cellMinWidth: 40, defaultCellMinWidth: 60 }), tableEditing()],
+    plugins: tablePlugins,
   };
 }

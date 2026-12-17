@@ -6,11 +6,12 @@ import { blend, contrast, ensureContrast, parseColor, toCSS, type RGB } from "..
 export interface Surroundings {
   background: RGB;
   text: RGB;
+  link: RGB;
 }
 
 /** Colours for text that is hard to read on its highlight, its table cell or the theme. */
-function findUnreadable(doc: Node, { background, text }: Surroundings): Decoration[] {
-  const { textColor, highlight } = doc.type.schema.marks;
+function findUnreadable(doc: Node, { background, text, link }: Surroundings): Decoration[] {
+  const { textColor, highlight, link: linkMark } = doc.type.schema.marks;
   const over = (value: string | undefined, behind: RGB) => {
     const color = value ? parseColor(value) : null;
     return color ? blend(color, behind) : null;
@@ -23,8 +24,10 @@ function findUnreadable(doc: Node, { background, text }: Surroundings): Decorati
       const behind = over(highlight.isInSet(node.marks)?.attrs.value, around) ?? around;
       const own = over(textColor.isInSet(node.marks)?.attrs.value, behind);
       // Plain text on the theme's own background is the theme's business.
-      if ((!own && behind === background) || contrast(own ?? text, behind) >= 4.5) return;
-      const style = `color: ${toCSS(ensureContrast(own ?? text, behind))}`;
+      if (!own && behind === background) return;
+      const color = own ?? (linkMark?.isInSet(node.marks) ? link : text);
+      if (contrast(color, behind) >= 4.5) return;
+      const style = `color: ${toCSS(ensureContrast(color, behind))}`;
       found.push(Decoration.inline(pos, pos + node.nodeSize, { style }));
     });
   visit(doc, 0, background);
@@ -41,7 +44,7 @@ export function readableColorsPlugin(get: () => Surroundings): Plugin {
     props: {
       decorations({ doc }) {
         const surroundings = get();
-        const key = toCSS(surroundings.background) + toCSS(surroundings.text);
+        const key = Object.values(surroundings).map(toCSS).join();
         if (last?.doc !== doc || last.key !== key)
           last = { doc, key, set: DecorationSet.create(doc, findUnreadable(doc, surroundings)) };
         return last.set;

@@ -72,6 +72,7 @@ export class Editor {
   private theme: Theme;
   private currentBackground: RGB = [255, 255, 255];
   private currentText: RGB = [0, 0, 0];
+  private currentLink: RGB = accent;
   private readonly toolbar: Toolbar | null = null;
   private closeLinkPopup: (() => void) | null = null;
   private readonly uploads: UploadOptions;
@@ -103,7 +104,9 @@ export class Editor {
       dropCursor({ color: false, class: "kf-dropcursor" }),
       gapCursor(),
       placeholderPlugin(() => this.placeholder),
-      readableColorsPlugin(() => ({ background: this.currentBackground, text: this.currentText })),
+      readableColorsPlugin(() => ({
+        background: this.currentBackground, text: this.currentText, link: this.currentLink,
+      })),
     ];
 
     this.root = document.createElement("div");
@@ -359,13 +362,17 @@ export class Editor {
       : (fixed?.surface ?? measureBackground(root.parentElement ?? root));
     const color = parseColor(getComputedStyle(root).color);
     const text = fixed?.text ?? (color ? blend(color, background) : this.currentText);
-    const changed =
-      toCSS(background) !== toCSS(this.currentBackground) || toCSS(text) !== toCSS(this.currentText);
+    const ownAccent = parseColor(getComputedStyle(root).getPropertyValue("--kf-accent"));
+    const autoAccent = ensureContrast(accent, background);
+    const link = ownAccent ? blend(ownAccent, background) : autoAccent;
+    const look = (...colors: RGB[]) => colors.map(toCSS).join();
+    const changed = look(background, text, link) !== look(this.currentBackground, this.currentText, this.currentLink);
+    this.currentLink = link;
     this.currentBackground = background;
     this.currentText = text;
     root.dataset.kfScheme = isDark(background) ? "dark" : "light";
     root.style.setProperty("--kf-auto-surface", toCSS(background));
-    root.style.setProperty("--kf-auto-accent", toCSS(ensureContrast(accent, background)));
+    root.style.setProperty("--kf-auto-accent", toCSS(autoAccent));
     if (fixed) root.style.setProperty("--kf-auto-text", toCSS(fixed.text));
     else root.style.removeProperty("--kf-auto-text");
     if (!changed) return;

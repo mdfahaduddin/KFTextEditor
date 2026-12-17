@@ -116,3 +116,53 @@ test("text on coloured cells is readable in light and dark", async ({ page }) =>
     }
   }
 });
+
+test("a click on a column's border changes nothing", async ({ page }) => {
+  await open(page, "media", table);
+  const box = (await cell(page, "aa").boundingBox())!;
+  await page.mouse.move(box.x + box.width - 2, box.y + 12);
+  await expect(content(page).locator(".column-resize-handle").first()).toBeVisible();
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.mouse.move(box.x + 60, box.y + 12);
+  await page.mouse.move(box.x + 160, box.y + 12);
+  await expect(page.getByTestId("count")).toHaveText("0");
+  expect((await cell(page, "aa").boundingBox())!.width).toBe(box.width);
+});
+
+test("after Ctrl+A on a table alone, the table button colours every cell", async ({ page }) => {
+  await open(page, "media", table);
+  await content(page).click();
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Control+a");
+  await button(page, "Table").click();
+  await page.getByRole("menuitem", { name: "Cell color" }).click();
+  await page.locator(".kf-popup .kf-swatch").nth(3).click();
+  await expect(content(page).locator("td[style*=background]")).toHaveCount(4);
+});
+
+test("copied cells keep their colour when pasted into other cells", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "The WebKit build for Windows loses data that any page puts on the clipboard");
+  await open(page, "media", table.replace("<td><p>aa", '<td style="background-color: pink"><p>aa').replace("<td><p>bb", '<td style="background-color: pink"><p>bb'));
+  await dragCells(page, "aa", "bb");
+  await page.keyboard.press("Control+c");
+  await cell(page, "cc").click();
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Control+v");
+  await expect(content(page).locator("td[style*=background]")).toHaveCount(4);
+  await expect(html(page)).not.toContainText("<mark");
+});
+
+test("crooked tables with huge spans do not freeze the page", async ({ page }) => {
+  await open(page, "media", "<p>x</p>");
+  await content(page).click();
+  const time = await content(page).evaluate((element) => {
+    const data = new DataTransfer();
+    data.setData("text/html", `<table>${"<tr><td rowspan=1000 colspan=100>a</td></tr>".repeat(500)}</table><table><tr>${"<td>a</td>".repeat(1000)}</tr>${"<tr><td>b</td></tr>".repeat(1000)}</table>`);
+    const start = performance.now();
+    element.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+    return performance.now() - start;
+  });
+  expect(time).toBeLessThan(3000);
+  await expect(content(page)).toContainText("ab");
+});

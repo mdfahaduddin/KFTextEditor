@@ -2,6 +2,8 @@
 
 // Control characters, spaces and invisible characters, which browsers may ignore inside a scheme.
 const invisible = /[\u0000-\u0020\u007f-\u00a0\u200b-\u200f\u2028-\u2029\u2060\ufeff]/g;
+/** With an alpha of 0, as in rgba(0, 0, 0, 0) and rgb(0 0 0 / 0%). */
+const invisibleColor = /^\w+\((([^,]+,){3}|[^/]+\/)\s*0(\.0+)?%?\s*\)$/;
 const cssKeywords = /^(inherit|initial|unset|revert|revert-layer|transparent|currentcolor|none|auto|windowtext)$/i;
 
 function safeUrl(url: string, schemes: string[]): string | null {
@@ -19,7 +21,7 @@ export const safeImageUrl = (url: string) => safeUrl(url, ["http", "https"]);
 
 export function safeColor(value: string): string | null {
   const color = value.trim();
-  if (cssKeywords.test(color)) return null;
+  if (cssKeywords.test(color) || invisibleColor.test(color)) return null;
   return /^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl|hwb|lab|lch|oklab|oklch)a?\([\d\s.,%/+-]*(deg)?[\d\s.,%/+-]*\))$/i.test(color)
     ? color
     : null;

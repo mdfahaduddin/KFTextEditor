@@ -68,13 +68,17 @@ function tidyListItems(dom: ParentNode, document: Document): void {
 
 const fontSizes = ["", "10px", "13px", "", "18px", "24px", "32px", "48px"];
 
+/** "5" is a size, "+2" is relative to the normal size, which is 3. */
+const fontSize = (size: string) =>
+  fontSizes[Math.min(Math.max(/^[+-]/.test(size) ? 3 + Number(size) : Number(size), 0), 7)] ?? "";
+
 /** LibreOffice and old pages use `<font>`. One element can hold several of its attributes. */
 function tidyFonts(dom: ParentNode, document: Document): void {
   for (const font of dom.querySelectorAll("font")) {
     const span = document.createElement("span");
     span.style.color = font.getAttribute("color") ?? "";
     span.style.fontFamily = font.getAttribute("face") ?? "";
-    span.style.fontSize = fontSizes[Number(font.getAttribute("size"))] ?? "";
+    span.style.fontSize = fontSize(font.getAttribute("size") ?? "");
     span.style.cssText += font.style.cssText;
     span.append(...font.childNodes);
     font.replaceWith(span);
@@ -90,49 +94,99 @@ export function toPixels(length: string): number {
 }
 const pixels = (element: HTMLElement) => toPixels(element.style.width || element.getAttribute("width") || "");
 
-/** The width of each column, or 0, from the `<col>` elements or else the cells of the first row. */
-function columnWidths(table: HTMLTableElement): number[] {
-  const columns = [...table.querySelectorAll<HTMLTableColElement>(":scope > colgroup > col, :scope > col")];
-  const fromColumns = columns.flatMap((col) => Array<number>(Math.min(col.span, 100)).fill(pixels(col)));
-  if (fromColumns.some(Boolean)) return fromColumns;
-  return [...(table.rows[0]?.cells ?? [])].flatMap((cell) =>
-    cell.colSpan === 1 ? pixels(cell) : Array<number>(cell.colSpan).fill(0),
-  );
+/** The width of each column from the `<col>` elements, or 0. */
+const columnWidths = (table: HTMLTableElement): number[] =>
+  [...table.querySelectorAll<HTMLTableColElement>(":scope > colgroup > col, :scope > col")].flatMap((col) =>
+    Array<number>(Math.min(col.span, 100)).fill(pixels(col)));
+
+/** How many missing cells one document can get. Without a limit, a few crooked rows could freeze the page. */
+const mostPadding = 20_000;
+
+/**
+ * Makes every row equally long and every merged cell fit, the way browsers show the table. Returns the number
+ * of cells added, or null if that would be more than `allowed`.
+ */
+function evenOut(table: HTMLTableElement, document: Document, allowed: number): number | null {
+  const rows = [...table.rows];
+  /** For each column, the number of rows below that a cell above still covers. */
+  const covered: number[] = [];
+  const places: { cell: HTMLTableCellElement; column: number }[] = [];
+  const ends: number[][] = [];
+  for (const [i, row] of rows.entries()) {
+    const free = (column: number) => !covered[column];
+    let column = 0;
+    const next: [number, number][] = [];
+    for (const cell of row.cells) {
+      while (!free(column)) column++;
+      let colspan = 1;
+      while (colspan < Math.min(cell.colSpan, 100) && free(column + colspan)) colspan++;
+      const rowspan = Math.min(Math.max(cell.rowSpan, 1), rows.length - i);
+      cell.setAttribute("colspan", String(colspan));
+      cell.setAttribute("rowspan", String(rowspan));
+      places.push({ cell, column });
+      for (let end = column + colspan; column < end; column++) next.push([column, rowspan]);
+    }
+    for (const [at, rowspan] of next) covered[at] = rowspan;
+    for (let at = 0; at < covered.length; at++) covered[at] ??= 0;
+    ends.push(covered.flatMap((left, at) => (left ? [at] : [])));
+    covered.forEach((left, at) => (covered[at] = Math.max(left - 1, 0)));
+    // Not more than the allowance for this row alone: stops long before the sum below gets expensive.
+    if (covered.length > allowed) return null;
+  }
+  const width = covered.length;
+  const padding = ends.reduce((sum, taken) => sum + width - taken.length, 0);
+  if (padding > allowed) return null;
+
+  for (const [i, taken] of ends.entries()) {
+    const tag = rows[i].cells.length && [...rows[i].cells].every((cell) => cell.tagName === "TH") ? "th" : "td";
+    const used = new Set(taken);
+    for (let column = 0; column < width; column++) {
+      if (used.has(column)) continue;
+      const cell = document.createElement(tag) as HTMLTableCellElement;
+      rows[i].append(cell);
+      places.push({ cell, column });
+    }
+  }
+
+  const widths = columnWidths(table);
+  if (!widths.some(Boolean))
+    for (const { cell, column } of places) if (cell.colSpan === 1) widths[column] ||= pixels(cell);
+  if (widths.some(Boolean))
+    for (const { cell, column } of places)
+      cell.setAttribute("data-colwidth", Array.from({ length: cell.colSpan }, (_, i) => widths[column + i] || 0).join());
+  return padding;
 }
 
 function tidyTables(dom: ParentNode, document: Document): void {
+  let allowed = mostPadding;
   for (const table of dom.querySelectorAll("table")) {
-    if (table.caption) {
+    if (table.caption?.textContent!.trim() || table.caption?.querySelector("img")) {
       const text = document.createElement("p");
       text.append(...table.caption.childNodes);
-      table.caption.remove();
       table.before(text);
     }
-    for (const row of table.rows)
-      for (const cell of row.cells) {
-        // These properties are whole numbers whatever the attribute says. The limits keep a hostile table small.
-        cell.setAttribute("colspan", String(Math.min(cell.colSpan, 100)));
-        cell.setAttribute("rowspan", String(Math.min(Math.max(cell.rowSpan, 1), 1000)));
-        alignCell(cell, document);
-      }
-
+    table.caption?.remove();
     tidyBackgrounds(table);
+    for (const row of table.rows) for (const cell of row.cells) tidyCell(cell, document);
 
-    const widths = columnWidths(table);
-    if (!widths.some(Boolean)) continue;
-    /** For each column, the number of rows below that a cell above still covers. */
-    const covered: number[] = [];
-    for (const row of table.rows) {
-      let column = 0;
-      const taken = covered.map((left) => left > 0);
-      covered.forEach((left, i) => (covered[i] = Math.max(left - 1, 0)));
-      for (const cell of row.cells) {
-        while (taken[column]) column++;
-        const own = Array.from({ length: cell.colSpan }, (_, i) => widths[column + i] ?? 0);
-        if (own.some(Boolean)) cell.setAttribute("data-colwidth", own.join(","));
-        for (const _ of own) covered[column++] = cell.rowSpan - 1;
-      }
+    const rows = [...table.rows]; // the header first and the footer last, wherever they were written
+    const added = evenOut(table, document, allowed);
+    if (added === null) {
+      // Nobody made this as a table. Its text is kept as lines.
+      const lines = document.createElement("div");
+      for (const row of rows)
+        for (const cell of row.cells) {
+          const line = document.createElement("div");
+          line.append(...cell.childNodes);
+          lines.append(line);
+        }
+      table.replaceWith(lines);
+      continue;
     }
+    allowed -= added;
+    const body = document.createElement("tbody");
+    body.append(...rows);
+    table.replaceChildren(body);
   }
 }
 
@@ -144,7 +198,7 @@ function tidyBackgrounds(table: HTMLTableElement): void {
   const take = (element: HTMLElement) => {
     const color = element.style.backgroundColor || element.getAttribute("bgcolor") || "";
     element.style.background = "";
-    return color;
+    return /^([\da-f]{3}|[\da-f]{6})$/i.test(color) ? `#${color}` : color; // old pages leave out the #
   };
   const ofTable = take(table);
   for (const row of table.rows) {
@@ -158,18 +212,35 @@ function tidyBackgrounds(table: HTMLTableElement): void {
   for (const section of table.children) (section as HTMLElement).style.background = "";
 }
 
-/** Here alignment belongs to the text in a cell, not to the cell. */
-function alignCell(cell: HTMLTableCellElement, document: Document): void {
+/** Here alignment and direction belong to the text in a cell, not to the cell. */
+function tidyCell(cell: HTMLTableCellElement, document: Document): void {
   const align = cell.style.textAlign || cell.getAttribute("align");
-  if (!align) return;
+  const dir = cell.getAttribute("dir") ?? cell.parentElement!.getAttribute("dir") ?? cell.closest("table")!.getAttribute("dir");
+  if (!align && !dir) return;
   const children = [...cell.children] as HTMLElement[];
   if (!children.some((child) => child.matches(block))) {
     const text = document.createElement("p");
-    text.style.textAlign = align;
     text.append(...cell.childNodes);
     cell.append(text);
+    children.splice(0, children.length, text);
   }
-  for (const child of children) if (child.matches(textBlock)) child.style.textAlign ||= align;
+  for (const child of children) {
+    if (!child.matches(`${textBlock}, div`)) continue;
+    if (align) child.style.textAlign ||= align;
+    if (dir && !child.hasAttribute("dir")) child.setAttribute("dir", dir);
+  }
+}
+
+/** A `<div>` with its own alignment or direction is a paragraph in all but name. */
+function tidyDivs(dom: ParentNode, document: Document): void {
+  for (const div of dom.querySelectorAll<HTMLElement>("div[style*=align], div[align], div[dir]")) {
+    if (div.querySelector(block)) continue;
+    const paragraph = document.createElement("p");
+    paragraph.style.textAlign = div.style.textAlign || div.getAttribute("align") || "";
+    if (div.dir) paragraph.dir = div.dir;
+    paragraph.append(...div.childNodes);
+    div.replaceWith(paragraph);
+  }
 }
 
 export function tidy(dom: Node): void {
@@ -180,5 +251,9 @@ export function tidy(dom: Node): void {
   tidyImages(root, document);
   tidyNestedLists(root, document);
   tidyListItems(root, document);
+  // A copy of some cells from this editor is read from inside its table.
+  const around = root.closest?.("table");
+  if (around) tidyBackgrounds(around);
   tidyTables(root, document);
+  tidyDivs(root, document);
 }

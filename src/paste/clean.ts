@@ -4,6 +4,9 @@ import { rebuildWordLists } from "./word-lists";
 
 const headings = "h1, h2, h3, h4, h5, h6";
 const blocks = `p, div, section, article, ul, ol, li, blockquote, pre, ${headings}`;
+// The standard fonts of Google Docs, Sheets, Excel and Word on the web.
+const standardFont = /^"?(Arial|Aptos|Calibri)\b/;
+const standardSize = /^1[012]pt$/;
 const formatting = ["color", "background-color", "font-weight", "font-style", "text-decoration", "text-align"];
 
 const all = (root: ParentNode, selector: string) => [...root.querySelectorAll<HTMLElement>(selector)];
@@ -22,11 +25,12 @@ function applyClasses(document: Document): void {
   for (const sheet of document.styleSheets)
     for (const { selectorText, style } of sheet.cssRules as Iterable<Partial<CSSStyleRule>>) {
       if (!selectorText || !style) continue;
-      const own = selectorText.split(",").filter((part) => /^\s*\w*\.(?!Mso)[\w-]+\s*$/i.test(part));
+      const own = selectorText.split(",").filter((part) => /^\s*\w*\.(?!Mso|western\b|cjk\b|ctl\b)[\w-]+\s*$/i.test(part));
       if (!own.length) continue;
       for (const element of all(document, own.join())) {
         const values = found.get(element) ?? new Map<string, string>();
         for (const name of formatting) if (style.getPropertyValue(name)) values.set(name, style.getPropertyValue(name));
+        if (style.display === "none") values.set("display", "none");
         found.set(element, values);
       }
     }
@@ -40,35 +44,45 @@ function cleanWord(document: Document): void {
     if (element.textContent!.trim()) unwrap(element);
     else element.remove();
   }
-  for (const element of all(document, "xml, .EOP")) element.remove();
+  for (const element of all(document, "xml, .EOP, .MsoCommentReference, a.msocomanchor")) element.remove();
   for (const element of all(document, "br, div")) {
     const style = element.getAttribute("style") ?? "";
     if (element.matches("br") ? /page-break-before:\s*always|mso-break-type/i.test(style) : /mso-element:\s*comment/i.test(style))
       element.remove();
   }
   rebuildWordLists(document);
-  for (const element of all(document, "p.MsoTitle, p.MsoQuote, p.MsoIntenseQuote")) {
-    const outer = document.createElement(element.matches(".MsoTitle") ? "h1" : "blockquote");
-    element.replaceWith(outer);
-    if (outer.tagName === "H1") outer.append(...element.childNodes);
-    else outer.append(element);
+  for (const link of all(document, "a[href^='#_ftn'], a[href^='#_edn']")) unwrap(link); // the notes stay behind
+  for (const title of all(document, "p.MsoTitle")) {
+    const heading = document.createElement("h1");
+    heading.style.textAlign = title.style.textAlign;
+    heading.append(...title.childNodes);
+    title.replaceWith(heading);
+  }
+  for (const line of all(document, "p.MsoQuote, p.MsoIntenseQuote")) {
+    const before = line.previousElementSibling;
+    const quote = before?.matches("blockquote") ? before : document.createElement("blockquote");
+    if (quote !== before) line.before(quote);
+    quote.append(line);
   }
 }
 
 function cleanGoogleDocs(document: Document): void {
   const wrapper = document.querySelector("[id^='docs-internal-guid']");
   if (!wrapper) return;
-  unwrap(wrapper);
   // An empty line is a line break between blocks.
-  for (const br of all(document.body, ":scope > br")) {
-    if (br.nextElementSibling) br.replaceWith(document.createElement("p"));
-    else br.remove();
-  }
-  // What text looks like when nobody has formatted it.
-  for (const { style } of all(document, "span, li")) {
+  for (const br of all(wrapper, ":scope > br")) br.replaceWith(document.createElement("p"));
+  for (const { style } of all(wrapper, "span")) if (/^(super|sub)$/.test(style.verticalAlign)) style.fontSize = "";
+  unwrap(wrapper);
+  for (const br of all(document.body, ":scope > br")) br.remove();
+}
+
+/** Removes what text looks like when nobody has formatted it. */
+function removeDefaults(document: Document): void {
+  const isDocs = !!document.querySelector("[id^='docs-internal-guid']");
+  for (const { style } of all(document, `${isDocs ? "span, li, " : ""}[data-sheets-root], .TextRun, table, tr, td, th`)) {
     if (parseColor(style.color)?.slice(0, 3).every((part) => part === 0)) style.color = "";
-    if (/^"?Arial\b/.test(style.fontFamily)) style.fontFamily = "";
-    if (style.fontSize === "11pt") style.fontSize = "";
+    if (standardFont.test(style.fontFamily)) style.fontFamily = "";
+    if (standardSize.test(style.fontSize)) style.fontSize = "";
   }
 }
 
@@ -94,7 +108,7 @@ function markChecklists(document: Document): void {
   };
   for (const list of all(document, "ul")) {
     const items = [...list.children].filter((child) => child.matches("li"));
-    if (!items.length || !items.every((item) => item.matches("[role=checkbox]") || box(item))) continue;
+    if (!items.some((item) => item.matches("[role=checkbox]") || box(item))) continue;
     list.className = "kf-checklist";
     for (const item of items) {
       const input = box(item);
@@ -115,19 +129,23 @@ function unwrapSingleCell(document: Document): void {
   document.body.replaceChildren(text);
 }
 
-/** Turns HTML from Word, Excel, Google Docs and web pages into plain HTML with the formatting this editor supports. */
-export function cleanPastedHTML(html: string): string {
-  if (/\sdata-pm-slice=/.test(html)) return html; // copied from this editor
+/**
+ * Turns HTML from Word, Excel, Google Docs and web pages into plain HTML with the formatting this editor supports.
+ * Returns null for a copy from this editor, which needs none of this.
+ */
+export function cleanPastedHTML(html: string): string | null {
   const inert = document.implementation.createHTMLDocument("");
   inert.documentElement.innerHTML = html;
+  if (inert.querySelector("[data-pm-slice]")) return null;
 
   const isSheet = /office:excel|Excel\.Sheet|google-sheets|data-sheets/i.test(html);
   // First, because it reads Word's own properties, which browsers drop from a style once it changes.
   cleanWord(inert);
   removeLooks(inert);
   applyClasses(inert);
-  for (const element of all(inert, "style, script, [style*=display]"))
-    if (!element.matches("[style]") || element.style.display === "none") element.remove();
+  for (const element of all(inert, "style, script, [hidden], [style*=display]"))
+    if (element.matches("style, script, [hidden]") || element.style.display === "none") element.remove();
+  removeDefaults(inert);
   cleanGoogleDocs(inert);
   markChecklists(inert);
   if (isSheet) unwrapSingleCell(inert);

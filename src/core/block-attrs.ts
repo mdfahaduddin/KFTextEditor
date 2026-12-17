@@ -17,7 +17,7 @@ export const blockAttrs = {
       align: pick(alignments, dom.style.textAlign || dom.getAttribute("align")),
       lineHeight: pick(lineHeights, dom.style.lineHeight),
       indent: margin ? Math.min(maxIndent, Math.round(Number(margin) / indentStep)) : 0,
-      dir: pick(["ltr", "rtl"], dom.getAttribute("dir")),
+      dir: pick(["ltr", "rtl"], dom.getAttribute("dir")?.toLowerCase() ?? null),
     };
   },
 
