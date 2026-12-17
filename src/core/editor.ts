@@ -15,7 +15,7 @@ import { defaultToolbar, Toolbar } from "../ui/toolbar";
 import { blend, ensureContrast, isDark, parseColor, toCSS, type RGB } from "./color";
 import { combineExtensions, type Extension, type ExtensionCommand } from "./extension";
 import { isEmptyDocument, modelParser, parseHTML, serializeHTML } from "./html";
-import { textSelection } from "./selection";
+import { startCursor, textSelection } from "./selection";
 import {
   currentUploads, uploadImages, uploadsKey, uploadsPlugin, type ImageUpload, type UploadOptions,
 } from "./uploads";
@@ -139,6 +139,14 @@ export class Editor {
       if (onButton && event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey)
         event.preventDefault();
     });
+    // Without this, the browser leaves the page to show a file dropped here, and unsaved work is gone.
+    for (const type of ["dragover", "drop"] as const)
+      this.root.addEventListener(type, (event) => {
+        if (event.defaultPrevented || !event.dataTransfer?.types.includes("Files")) return;
+        event.preventDefault();
+        // Dropped next to the text, for example on the toolbar.
+        if (type === "drop") this.uploadImages(event.dataTransfer.files);
+      });
     options.element.append(this.root);
     this.theme = options.theme ?? "auto";
     this.updateTheme();
@@ -169,7 +177,8 @@ export class Editor {
       const tr = state.tr.setMeta(uploadsKey, uploads.map((upload) => ({ ...upload, pos: move(upload.pos) })));
       const at = (pos: number) => state.doc.resolve(move(pos));
       // Someone is typing here, so keep the cursor at the same text.
-      if (focused) tr.setSelection(TextSelection.between(at(selection.anchor), at(selection.head)));
+      const cursor = TextSelection.between(at(selection.anchor), at(selection.head));
+      if (focused && cursor instanceof TextSelection) tr.setSelection(cursor);
       state = state.apply(tr);
     }
     this.view.updateState(state);
@@ -365,7 +374,8 @@ export class Editor {
   }
 
   private createState(html: string): EditorState {
-    return EditorState.create({ doc: parseHTML(html, this.schema), plugins: this.plugins });
+    const doc = parseHTML(html, this.schema);
+    return EditorState.create({ doc, selection: startCursor(doc), plugins: this.plugins });
   }
 
   private command(name: string): ExtensionCommand {

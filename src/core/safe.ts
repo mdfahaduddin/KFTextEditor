@@ -64,7 +64,8 @@ export function videoEmbedUrl(link: string): string | null {
       host === "youtu.be"
         ? pathname.slice(1)
         : (/^\/(?:embed|shorts|live|v)\/([^/]+)/.exec(pathname)?.[1] ?? (pathname === "/watch" && searchParams.get("v")));
-    if (!id || !/^[\w-]{11}$/.test(id)) return null;
+    // The two names are for playlists and channels. They look like an id but are no video.
+    if (!id || !/^[\w-]{11}$/.test(id) || id === "videoseries" || id === "live_stream") return null;
     const start = seconds(searchParams.get("t") ?? searchParams.get("start"));
     return `https://www.youtube-nocookie.com/embed/${id}${start ? `?start=${start}` : ""}`;
   }

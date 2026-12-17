@@ -1,7 +1,7 @@
 import { wrappingInputRule } from "prosemirror-inputrules";
 import { Fragment, type Node, type NodeType } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from "prosemirror-schema-list";
-import { TextSelection, type Command, type EditorState } from "prosemirror-state";
+import { Selection, TextSelection, type Command, type EditorState } from "prosemirror-state";
 import { textSelection } from "../core/selection";
 import { commandItem } from "../ui/toolbar";
 import type { Extension } from "../core/extension";
@@ -83,10 +83,9 @@ export function toggleList(listType: NodeType, itemType: NodeType): Command {
 
     const items: Node[] = [];
     list.forEach((item) => items.push(itemType.create(null, item.content)));
-    const { anchor, head } = state.selection;
     const tr = state.tr.replaceWith(pos, pos + list.nodeSize, listType.create(null, items));
     // The new list has the same size, so positions inside it still hold.
-    dispatch(tr.setSelection(TextSelection.create(tr.doc, anchor, head)).scrollIntoView());
+    dispatch(tr.setSelection(Selection.fromJSON(tr.doc, state.selection.toJSON())).scrollIntoView());
     return true;
   };
 }

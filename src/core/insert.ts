@@ -8,9 +8,13 @@ export function textAfter(tr: Transaction, block: Node): number {
     if (node === block) after = pos + node.nodeSize;
     return after < 0;
   });
-  if (after >= 0 && !tr.doc.resolve(after).nodeAfter?.isTextblock)
-    tr.insert(after, block.type.schema.nodes.paragraph.create());
+  if (after >= 0) addText(tr, after);
   return after;
+}
+
+/** Adds an empty paragraph at `pos` unless there is text. */
+export function addText(tr: Transaction, pos: number): void {
+  if (!tr.doc.resolve(pos).nodeAfter?.isTextblock) tr.insert(pos, tr.doc.type.schema.nodes.paragraph.create());
 }
 
 /** Inserts a block at `pos`: in place of an empty paragraph, or between blocks, splitting text if needed. */

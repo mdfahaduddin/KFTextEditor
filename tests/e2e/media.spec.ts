@@ -20,14 +20,14 @@ async function drag(page: Page, side: "left" | "right", by: number) {
   await page.mouse.up();
 }
 /** Drops or pastes a file the way a browser reports it. Returns whether the browser's own action was stopped. */
-const send = (page: Page, type: "drop" | "paste", mime = "image/png", markup = "") =>
-  content(page).evaluate((element, [type, mime, markup]) => {
+const send = (page: Page, type: "drop" | "paste" | "dragover", mime = "image/png", markup = "", target = content(page)) =>
+  target.evaluate((element, [type, mime, markup]) => {
     const data = new DataTransfer();
     data.items.add(new File(["x"], "new.png", { type: mime }));
     if (markup) data.setData("text/html", markup);
     const { left, top } = element.getBoundingClientRect();
-    const event = type === "drop"
-      ? new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: data, clientX: left + 20, clientY: top + 20 })
+    const event = type !== "paste"
+      ? new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data, clientX: left + 20, clientY: top + 20 })
       : new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data });
     return !element.dispatchEvent(event);
   }, [type, mime, markup]);
@@ -125,6 +125,13 @@ test("dropping a file never makes the browser open it", async ({ page }) => {
   await open(page, "media", "<p>a</p>");
   expect(await send(page, "drop")).toBe(true);
   expect(await send(page, "drop", "application/pdf")).toBe(true);
+  expect(await send(page, "drop", "image/png", "", page.locator(".kf-toolbar"))).toBe(true);
+  expect(await send(page, "dragover", "image/png", "", page.locator(".kf-toolbar"))).toBe(true);
+  await expectHTML(page, "<p>a</p>");
+  await open(page, "media", "<p>a</p>", "&readonly=1&upload=ok");
+  expect(await send(page, "dragover")).toBe(true);
+  expect(await send(page, "drop")).toBe(true);
+  await page.waitForTimeout(600);
   await expectHTML(page, "<p>a</p>");
 });
 
@@ -169,4 +176,31 @@ test("a read-only image has no handles", async ({ page }) => {
   await open(page, "media", figure(), "&readonly=1");
   await image(page).click();
   await expect(content(page).locator(".kf-resize").first()).toBeHidden();
+});
+
+test("an image dropped on the toolbar by mistake is still added", async ({ page }) => {
+  await open(page, "media", "<p>a</p>", "&upload=ok");
+  await send(page, "drop", "image/png", "", page.locator(".kf-toolbar"));
+  await expect(image(page)).toHaveCount(1);
+});
+
+test("the first click selects an image at the top of a document", async ({ page }) => {
+  await open(page, "media", `${figure(' width="200"')}<p>text</p>`);
+  await loaded(page);
+  await image(page).click();
+  await expect(content(page).locator(".kf-resize").first()).toBeVisible();
+});
+
+test("a percentage means the same size while editing as on the page", async ({ page }) => {
+  await open(page, "media", figure(' width="50%"'));
+  await loaded(page);
+  const line = await content(page).locator("figure").evaluate((e) => e.clientWidth);
+  const size = async () => (await image(page).boundingBox())!;
+  expect((await size()).width).toBeCloseTo(line / 2, 0);
+  await image(page).click();
+  const [handle, box] = [(await content(page).locator(".kf-resize[data-side=right]").boundingBox())!, await size()];
+  expect(Math.abs(handle.x + handle.width / 2 - box.x - box.width)).toBeLessThan(3);
+  await drag(page, "right", -50);
+  expect((await size()).width).toBeCloseTo(line / 2 - 50, -1);
+  await expect(html(page)).toHaveText(/width="\d+"/);
 });

@@ -25,7 +25,7 @@ let lastId = 0;
 
 /** Uploads the image files and puts each image at `pos`, or where that place has moved to. */
 export function uploadImages(view: EditorView, files: Iterable<File>, pos: number, options: UploadOptions): boolean {
-  const { upload, onError } = options;
+  const { upload, onError = (error: Error) => console.error(error) } = options;
   const images = [...files].filter((file) => file.type.startsWith("image/"));
   if (!upload || !view.editable || !images.length) return false;
 
@@ -45,11 +45,15 @@ export function uploadImages(view: EditorView, files: Iterable<File>, pos: numbe
       // Changing the document would break a word an input method is still composing.
       while (!view.isDestroyed && view.composing) await new Promise((done) => setTimeout(done, 50));
       if (view.isDestroyed) return;
-      const src = typeof result?.url === "string" ? safeImageUrl(result.url) : null;
-      finish(view, id, src === null ? null : { src, alt: String(result!.alt ?? "") });
-      if (src !== null) continue;
-      const failure = error ?? "The image upload returned no valid web address.";
-      onError?.(failure instanceof Error ? failure : new Error(String(failure)));
+      try {
+        const src = typeof result?.url === "string" ? safeImageUrl(result.url) : null;
+        finish(view, id, src === null ? null : { src, alt: String(result!.alt ?? "") });
+        if (src !== null) continue;
+        const failure = error ?? "The image upload returned no valid web address.";
+        onError(failure instanceof Error ? failure : new Error(String(failure)));
+      } catch (thrown) {
+        reportError(thrown); // from the app's onChange or onError. The other images must still arrive.
+      }
     }
   })();
   return true;
@@ -112,8 +116,10 @@ export function uploadsPlugin(options: UploadOptions): Plugin<Upload[]> {
         const files = event.clipboardData?.files;
         if (!files?.length) return false;
         const html = event.clipboardData!.getData("text/html");
+        const text = event.clipboardData!.getData("text/plain");
+        const isName = [...files].some((file) => text.includes(file.name));
         // Word and Excel add a picture of the copied text. The text is what people want.
-        if (hasText(html)) return false;
+        if (hasText(html) || (!html && text.trim() && !isName)) return false;
         return uploadImages(view, files, view.state.selection.to, options) || !html;
       },
       handleDrop(view, event, slice, moved) {

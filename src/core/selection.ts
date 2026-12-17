@@ -1,3 +1,4 @@
+import { GapCursor } from "prosemirror-gapcursor";
 import type { Node } from "prosemirror-model";
 import {
   AllSelection, NodeSelection, TextSelection, type Command, type EditorState, type Selection,
@@ -22,3 +23,10 @@ export const onText =
 export function selectedNode({ selection }: EditorState, type: string): Node | null {
   return selection instanceof NodeSelection && selection.node.type.name === type ? selection.node : null;
 }
+
+/**
+ * A cursor at the first text, or at the end of a document without any. ProseMirror's own default may select an
+ * image at the top, and then the first typed letter replaces it.
+ */
+export const startCursor = (doc: Node): Selection =>
+  TextSelection.findFrom(doc.resolve(0), 1, true) ?? new GapCursor(doc.resolve(doc.content.size));

@@ -1,9 +1,9 @@
 import type { Node } from "prosemirror-model";
-import { Plugin, TextSelection } from "prosemirror-state";
+import { NodeSelection, Plugin, TextSelection } from "prosemirror-state";
 import type { EditorView, NodeView } from "prosemirror-view";
 import { alignments } from "../core/block-attrs";
 import type { Extension, ExtensionCommand } from "../core/extension";
-import { insertBlock } from "../core/insert";
+import { addText, insertBlock } from "../core/insert";
 import { safeImageUrl, safeImageWidth } from "../core/safe";
 import { selectedNode } from "../core/selection";
 import { imageDialog } from "../ui/media-dialogs";
@@ -38,17 +38,17 @@ class ImageView implements NodeView {
   readonly dom = document.createElement("figure");
   private readonly img = document.createElement("img");
   private readonly caption = document.createElement("figcaption");
+  private readonly frame = document.createElement("span");
 
   constructor(
     private node: Node,
     private readonly view: EditorView,
     private readonly getPos: () => number | undefined,
   ) {
-    const frame = document.createElement("span");
-    frame.className = "kf-image";
+    this.frame.className = "kf-image";
     this.img.draggable = false; // the figure is dragged instead
-    frame.append(this.img, this.handle("left"), this.handle("right"));
-    this.dom.append(frame);
+    this.frame.append(this.img, this.handle("left"), this.handle("right"));
+    this.dom.append(this.frame);
     this.show(node);
   }
 
@@ -70,12 +70,19 @@ class ImageView implements NodeView {
   private show({ attrs }: Node): void {
     if (this.img.getAttribute("src") !== attrs.src) this.img.setAttribute("src", attrs.src);
     this.img.alt = attrs.alt;
-    if (attrs.width) this.img.setAttribute("width", attrs.width);
-    else this.img.removeAttribute("width");
+    this.setWidth(attrs.width);
     this.dom.style.textAlign = attrs.align ?? "";
     this.caption.textContent = attrs.caption;
     if (attrs.caption) this.dom.append(this.caption);
     else this.caption.remove();
+  }
+
+  /** A percentage is a share of the line, so it goes on the frame, which the image then fills. */
+  private setWidth(width: string | null): void {
+    const share = !!width?.endsWith("%");
+    this.frame.style.width = share ? width! : "";
+    if (width) this.img.setAttribute("width", share ? "100%" : width);
+    else this.img.removeAttribute("width");
   }
 
   private handle(side: "left" | "right"): HTMLElement {
@@ -92,7 +99,7 @@ class ImageView implements NodeView {
       let width: number | null = null;
       const move = (event: PointerEvent) => {
         width = Math.round(Math.min(Math.max(from + (event.clientX - down.clientX) * by, 24), most));
-        this.img.setAttribute("width", String(width));
+        this.setWidth(String(width));
       };
       const stop = (event: PointerEvent) => {
         handle.removeEventListener("pointermove", move);
@@ -185,7 +192,17 @@ export function image(): Extension {
       }),
     ],
     plugins: () => [
-      new Plugin({ props: { nodeViews: { image: (node, view, getPos) => new ImageView(node, view, getPos) } } }),
+      new Plugin({
+        props: { nodeViews: { image: (node, view, getPos) => new ImageView(node, view, getPos) } },
+        // After a paste that ends with an image or video, typing goes on below it instead of replacing it.
+        appendTransaction(transactions, _before, state) {
+          const { selection, tr } = state;
+          if (!transactions.some((t) => t.getMeta("uiEvent") === "paste")) return null;
+          if (!(selection instanceof NodeSelection) || !selection.node.isBlock || !selection.node.isLeaf) return null;
+          addText(tr, selection.to);
+          return tr.setSelection(TextSelection.create(tr.doc, selection.to + 1));
+        },
+      }),
     ],
   };
 }

@@ -107,6 +107,8 @@ describe("video", () => {
     [`javascript://youtube.com/watch?v=${id}`, null],
     ["https://youtube.com/watch?v=<script>", null],
     ["https://youtube.com/@channel", null],
+    ["https://www.youtube.com/embed/videoseries?list=PL123", null],
+    ["https://www.youtube.com/embed/live_stream?channel=UC1", null],
     ["", null],
     ["not a url", null],
   ])("%s", (url, expected) => {
@@ -217,9 +219,9 @@ describe("uploads", () => {
     expect(onImageUpload).not.toHaveBeenCalled();
   });
 
-  const paste = (editor: ReturnType<typeof make>["editor"], html: string) => {
+  const paste = (editor: ReturnType<typeof make>["editor"], html: string, text = "") => {
     const event = new Event("paste", { cancelable: true }) as ClipboardEvent;
-    Object.assign(event, { clipboardData: { files: files("a.png"), getData: (kind: string) => (kind === "text/html" ? html : "") } });
+    Object.assign(event, { clipboardData: { files: files("a.png"), getData: (kind: string) => (kind === "text/html" ? html : text) } });
     return !!editor.view.someProp("handlePaste", (f) => f(editor.view, event, editor.view.state.doc.slice(0, 0)));
   };
   test("pasting uploads a picture, but text copied from Word or Excel wins", () => {
@@ -231,10 +233,87 @@ describe("uploads", () => {
     expect(paste(editor, '<meta charset="utf-8"><img src="https://x.y/z.png">')).toBe(true);
     expect(onImageUpload).toHaveBeenCalledTimes(2);
   });
-  test("a dropped file is always taken, so the browser does not open it", () => {
+
+  test("text that comes without HTML wins over a picture, but a file's name does not", () => {
+    const { onImageUpload } = pendingUploads();
+    const { editor } = make({ onImageUpload });
+    expect(paste(editor, "", "some text")).toBe(false);
+    expect(paste(editor, "", "a.png")).toBe(true);
+    expect(onImageUpload).toHaveBeenCalledTimes(1);
+  });
+  test("an onError that throws does not stop the other uploads", async () => {
+    const { finish, fail, onImageUpload } = pendingUploads();
+    const reported = vi.fn();
+    vi.stubGlobal("reportError", reported);
+    const { editor } = make({ onImageUpload, onError: (e) => { throw e; } });
+    editor.uploadImages(files("a", "b"));
+    fail.a(new Error("no"));
+    finish.b({ url: "/b" });
+    await settle();
+    vi.unstubAllGlobals();
+    expect(reported).toHaveBeenCalledTimes(1);
+    expect(editor.getHTML()).toContain('src="/b"');
+    expect(waiting(editor)).toBe(0);
+  });
+  test("a failure nobody handles is logged", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { editor } = make({ onImageUpload: () => Promise.reject(new Error("no")) });
+    editor.uploadImages(files("a"));
+    await settle();
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
+  });
+});
+
+describe("typing never deletes an image nobody selected", () => {
+  const video = '<figure><iframe src="https://vimeo.com/1"></iframe></figure>';
+  test.each([img(), video, "<hr>"])("%s at the top of a document", (first) => {
+    for (const rest of ["<p>text</p>", ""]) {
+      const loaded = make({ content: first + rest }).editor;
+      const replaced = make({ content: "<p>old</p>" }).editor;
+      replaced.setHTML(first + rest);
+      const focused = make({ content: "<p>old</p>" }).editor;
+      focused.view.hasFocus = () => true;
+      focused.setHTML(first + rest);
+      for (const editor of [loaded, replaced, focused]) {
+        type(editor, "x");
+        expect(editor.getHTML()).toMatch(/<(img|iframe|hr)/);
+        expect(editor.getText()).toContain("x");
+      }
+    }
+  });
+  test("a new image is added to such a document, not put over the first", () => {
+    const { editor } = make({ content: `${img()}<p>text</p>` });
+    editor.run("setImage", { src: "/new.png" });
+    expect(editor.getHTML().match(/<img/g)).toHaveLength(2);
+  });
+  test.each(['<img src="/a.png">', '<p>a</p><img src="/a.png">', '<p><img src="/a.png"></p>', video])("after pasting %s", (html) => {
     const { editor } = make();
-    const event = Object.assign(new Event("drop"), { dataTransfer: { files: files("a") }, clientX: 0, clientY: 0 });
-    editor.view.posAtCoords = () => null;
-    expect(editor.view.someProp("handleDrop", (f) => f(editor.view, event as never, editor.view.state.doc.slice(0, 0), false))).toBe(true);
+    editor.view.pasteHTML(html, new Event("paste") as ClipboardEvent);
+    type(editor, "x");
+    expect(editor.getHTML()).toMatch(/<(img|iframe).*<p>x<\/p>$/);
+    expect(editor.getHTML()).not.toContain("<p></p>");
+  });
+});
+
+describe("list items that start with an image", () => {
+  const item = '<li><p></p><figure><img src="/a.png" alt=""></figure></li>';
+  test.each(['<img src="/a.png">', '<p><img src="/a.png"></p>', '<div> <a href="/"><img src="/a.png"></a></div>', '<p></p><figure><img src="/a.png" alt=""></figure>'])("%s", (inner) => {
+    const html = `<ol><li><p>a</p></li>${item}<li><p>c</p></li></ol>`;
+    expect(roundTrip(`<ol><li>a</li><li>${inner}</li><li>c</li></ol>`)).toBe(html);
+    expect(roundTrip(html)).toBe(html);
+    const { editor } = make();
+    editor.view.pasteHTML(`<ol><li>a</li><li>${inner}</li><li>c</li></ol>`, new Event("paste") as ClipboardEvent);
+    expect(editor.getHTML()).toBe(html);
+  });
+  test("checklists stay checklists", () => {
+    const html = roundTrip('<ul class="kf-checklist"><li data-checked="true"><img src="/a.png"></li><li data-checked="true">b</li></ul>');
+    expect(html.match(/data-checked="true"/g)).toHaveLength(2);
+  });
+  test("changing the list type keeps the image selected", () => {
+    const { editor } = make({ content: `<ul><li><p>a</p>${img()}</li></ul>` });
+    selectImage(editor);
+    editor.run("toggleOrderedList");
+    expect(editor.view.state.selection).toBeInstanceOf(NodeSelection);
   });
 });

@@ -7,9 +7,45 @@ export function isEmptyDocument(doc: Node): boolean {
   return doc.childCount === 1 && first!.type.name === "paragraph" && first!.content.size === 0;
 }
 
+const media = "img, iframe";
+
+/** Rearranges HTML from other editors so that images and videos, which are blocks here, fit in. */
+function tidy(dom: HTMLElement | DocumentFragment): void {
+  const { ownerDocument } = dom;
+  // Many editors save an image inside a paragraph, which would stay behind, empty.
+  for (const paragraph of dom.querySelectorAll("p")) {
+    if (!paragraph.querySelector("img") || paragraph.textContent!.trim()) continue;
+    const figure = ownerDocument.createElement("figure");
+    figure.style.textAlign = paragraph.style.textAlign;
+    figure.append(...paragraph.childNodes);
+    paragraph.replaceWith(figure);
+  }
+  // List items start with text. Without it, the list would end at an item that starts with an image.
+  for (const item of dom.querySelectorAll("li")) {
+    if (item.firstElementChild?.matches("p, h1, h2, h3, h4, h5, h6")) continue;
+    const first = item.querySelector(media);
+    if (!first) continue;
+    const before = ownerDocument.createRange();
+    before.setStart(item, 0);
+    before.setEndBefore(first);
+    if (!before.toString().trim()) item.prepend(ownerDocument.createElement("p"));
+  }
+}
+
+class TidyParser extends ModelParser {
+  parse(...[dom, options]: Parameters<ModelParser["parse"]>) {
+    tidy(dom as HTMLElement);
+    return super.parse(dom, options);
+  }
+  parseSlice(...[dom, options]: Parameters<ModelParser["parseSlice"]>) {
+    tidy(dom as HTMLElement);
+    return super.parseSlice(dom, options);
+  }
+}
+
 /** The parser for a schema, with rules that drop elements whose text must never show. */
 export function modelParser(schema: Schema): ModelParser {
-  return new ModelParser(schema, [
+  return new TidyParser(schema, [
     ...ignored.map((tag) => ({ tag, ignore: true })),
     ...ModelParser.fromSchema(schema).rules,
   ]);
@@ -56,14 +92,6 @@ const writeSpaces = (doc: Node) =>
 /** Parses in an inert document, so scripts and event attributes never run. */
 export function parseHTML(html: string, schema: Schema): Node {
   const inert = new window.DOMParser().parseFromString(html, "text/html");
-  // Many editors save an image inside a paragraph. Here it is a block, and the paragraph would stay behind, empty.
-  for (const paragraph of inert.querySelectorAll("p")) {
-    if (!paragraph.querySelector("img") || paragraph.textContent!.trim()) continue;
-    const figure = inert.createElement("figure");
-    figure.style.textAlign = paragraph.style.textAlign;
-    figure.append(...paragraph.childNodes);
-    paragraph.replaceWith(figure);
-  }
   return readSpaces(modelParser(schema).parse(inert.body));
 }
 
