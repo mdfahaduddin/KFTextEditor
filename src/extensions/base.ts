@@ -1,4 +1,5 @@
 import { chainCommands, newlineInCode } from "prosemirror-commands";
+import { blockAttrs } from "../core/block-attrs";
 import type { Extension } from "../core/extension";
 
 export function base(): Extension {
@@ -6,7 +7,13 @@ export function base(): Extension {
     name: "base",
     nodes: {
       doc: { content: "block+" },
-      paragraph: { content: "inline*", group: "block", parseDOM: [{ tag: "p" }], toDOM: () => ["p", 0] },
+      paragraph: {
+        attrs: blockAttrs.attrs,
+        content: "inline*",
+        group: "block",
+        parseDOM: [{ tag: "p", getAttrs: blockAttrs.parse }],
+        toDOM: (node) => ["p", blockAttrs.render(node), 0],
+      },
       text: { group: "inline" },
       hard_break: {
         inline: true,

@@ -98,10 +98,15 @@ test("theme='dark' on a light page gives a dark surface and light text", async (
 });
 
 for (const layer of ["unlayered", "layered"])
-  test(`${layer} reset keeps paragraph spacing`, async ({ page }) => {
-    await page.goto(`/?case=theme&reset=${layer}&html=${encodeURIComponent("<p>a</p><p>b</p>")}`);
+  test(`${layer} reset keeps headings and paragraph spacing`, async ({ page }) => {
+    await page.goto(`/?case=theme&reset=${layer}&html=${encodeURIComponent("<p>a</p><h2>b</h2><p>c</p>")}`);
     const gap = await page.locator(".kf-content p").first().evaluate((e) => getComputedStyle(e).marginBottom);
     expect(gap).toBe("12px");
+    const heading = await page.locator(".kf-content h2").evaluate((e) => {
+      const { fontSize, fontWeight } = getComputedStyle(e);
+      return { fontSize, fontWeight };
+    });
+    expect(heading).toEqual({ fontSize: "24px", fontWeight: "700" });
   });
 
 test("destroy stops all theme listeners", async ({ page }) => {

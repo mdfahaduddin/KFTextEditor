@@ -1,0 +1,149 @@
+import {
+  chainCommands, createParagraphNear, liftEmptyBlock, newlineInCode, setBlockType, splitBlockAs, wrapIn,
+} from "prosemirror-commands";
+import { InputRule, textblockTypeInputRule, wrappingInputRule } from "prosemirror-inputrules";
+import type { Attrs, NodeType, Schema } from "prosemirror-model";
+import { TextSelection, type Command, type Transaction } from "prosemirror-state";
+import { liftTarget } from "prosemirror-transform";
+import { alignments, blockAttrs, lineHeights } from "../core/block-attrs";
+import type { Extension, ExtensionCommand } from "../core/extension";
+
+/** Changes the block type and keeps alignment, line height, indent and direction. */
+function changeType(type: NodeType, attrs: Attrs | null = null): Command {
+  return (state, dispatch) => {
+    if (!setBlockType(type, attrs)(state)) return false;
+    const { tr, selection } = state;
+    for (const { $from, $to } of selection.ranges)
+      tr.setBlockType($from.pos, $to.pos, type, (node) =>
+        type.spec.attrs && "align" in type.spec.attrs ? { ...blockAttrs.keep(node), ...attrs } : attrs);
+    dispatch?.(tr.scrollIntoView());
+    return true;
+  };
+}
+
+/** Sets one shared setting on every selected paragraph and heading. */
+export function updateBlocks(name: string, next: (current: unknown) => unknown): Command {
+  return (state, dispatch) => {
+    const { tr, selection } = state;
+    let found = false;
+    for (const { $from, $to } of selection.ranges)
+      state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
+        if (!node.isTextblock || !(name in node.attrs)) return;
+        const value = next(node.attrs[name]);
+        if (value === undefined) return;
+        found = true;
+        tr.setNodeAttribute(pos, name, value);
+      });
+    if (found) dispatch?.(tr.scrollIntoView());
+    return found;
+  };
+}
+
+const choice =
+  (name: string, allowed: string[]): ExtensionCommand =>
+  (args) =>
+    args === null || allowed.includes(args as string) ? updateBlocks(name, () => args) : () => false;
+
+function toggleBlockquote(type: NodeType): Command {
+  return (state, dispatch, view) => {
+    const { $from, $to } = state.selection;
+    const range = $from.blockRange($to, (node) => node.type === type);
+    if (!range) return wrapIn(type)(state, dispatch, view);
+    const target = liftTarget(range);
+    if (target === null) return false;
+    dispatch?.(state.tr.lift(range, target).scrollIntoView());
+    return true;
+  };
+}
+
+/** Replaces the selection with a line, and puts the cursor in a paragraph after it. */
+function addRule(tr: Transaction, schema: Schema): Transaction {
+  const rule = schema.nodes.horizontal_rule.create();
+  tr.replaceSelectionWith(rule);
+  let after = -1;
+  tr.doc.descendants((node, pos) => {
+    if (node === rule) after = pos + node.nodeSize;
+    return after < 0;
+  });
+  if (after < 0) return tr;
+  if (!tr.doc.resolve(after).nodeAfter?.isTextblock) tr.insert(after, schema.nodes.paragraph.create());
+  return tr.setSelection(TextSelection.create(tr.doc, after + 1)).scrollIntoView();
+}
+
+export function blocks(): Extension {
+  return {
+    name: "blocks",
+    nodes: {
+      heading: {
+        attrs: { ...blockAttrs.attrs, level: { default: 1 } },
+        content: "inline*",
+        group: "block",
+        defining: true,
+        parseDOM: [1, 2, 3, 4, 5, 6].map((level) => ({
+          tag: `h${level}`,
+          getAttrs: (dom) => ({ ...blockAttrs.parse(dom), level }),
+        })),
+        toDOM: (node) => [`h${node.attrs.level}`, blockAttrs.render(node), 0],
+      },
+      blockquote: {
+        content: "block+",
+        group: "block",
+        defining: true,
+        parseDOM: [{ tag: "blockquote" }],
+        toDOM: () => ["blockquote", 0],
+      },
+      code_block: {
+        content: "text*",
+        marks: "",
+        group: "block",
+        code: true,
+        defining: true,
+        parseDOM: [{ tag: "pre", preserveWhitespace: "full" }],
+        toDOM: () => ["pre", ["code", 0]],
+      },
+      horizontal_rule: { group: "block", parseDOM: [{ tag: "hr" }], toDOM: () => ["hr"] },
+    },
+
+    commands: ({ schema }) => {
+      const { paragraph, heading, blockquote, code_block } = schema.nodes;
+      return {
+        setParagraph: () => changeType(paragraph),
+        setHeading: (level) =>
+          [1, 2, 3, 4, 5, 6].includes(level as number) ? changeType(heading, { level }) : () => false,
+        toggleBlockquote: () => toggleBlockquote(blockquote),
+        toggleCodeBlock: () => (state, dispatch, view) =>
+          (state.selection.$from.parent.type === code_block ? changeType(paragraph) : changeType(code_block))(
+            state, dispatch, view),
+        insertHorizontalRule: () => (state, dispatch) => {
+          if (state.selection.$from.parent.type.spec.code) return false;
+          dispatch?.(addRule(state.tr, schema));
+          return true;
+        },
+        setAlign: choice("align", alignments),
+        setLineHeight: choice("lineHeight", lineHeights),
+      };
+    },
+
+    keys: ({ schema }) => ({
+      "Mod-Alt-0": changeType(schema.nodes.paragraph),
+      ...Object.fromEntries(
+        [1, 2, 3, 4, 5, 6].map((level) => [`Mod-Alt-${level}`, changeType(schema.nodes.heading, { level })]),
+      ),
+      Enter: chainCommands(
+        newlineInCode,
+        createParagraphNear,
+        liftEmptyBlock,
+        // Like the default, but a new paragraph keeps the alignment and other settings.
+        splitBlockAs((node, atEnd) =>
+          atEnd && "align" in node.attrs ? { type: schema.nodes.paragraph, attrs: blockAttrs.keep(node) } : null),
+      ),
+    }),
+
+    inputRules: ({ schema }) => [
+      textblockTypeInputRule(/^(#{1,6})\s$/, schema.nodes.heading, (match) => ({ level: match[1].length })),
+      wrappingInputRule(/^\s*>\s$/, schema.nodes.blockquote),
+      textblockTypeInputRule(/^```$/, schema.nodes.code_block),
+      new InputRule(/^---$/, (state, _match, start, end) => addRule(state.tr.delete(start, end), schema)),
+    ],
+  };
+}

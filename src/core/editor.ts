@@ -2,7 +2,7 @@ import { baseKeymap } from "prosemirror-commands";
 import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
 import { keymap } from "prosemirror-keymap";
-import type { Mark, Schema } from "prosemirror-model";
+import type { Mark, Node, Schema } from "prosemirror-model";
 import { EditorState, type Plugin, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { defaultExtensions } from "../extensions";
@@ -37,6 +37,9 @@ const fixedThemes: Record<"light" | "dark", { surface: RGB; text: RGB }> = {
   light: { surface: [255, 255, 255], text: [24, 24, 27] },
   dark: { surface: [24, 24, 27], text: [228, 228, 231] },
 };
+
+/** The value all items share, or null. */
+const same = <T>(values: T[]): T | null => (new Set(values).size === 1 ? values[0] : null);
 
 const cssSize = (value: number | string | undefined) =>
   value === undefined ? "" : typeof value === "number" ? `${value}px` : value;
@@ -137,8 +140,24 @@ export class Editor {
 
   /** The value of a mark such as "fontSize" if it is the same for all selected text, otherwise null. */
   markValue(mark: string): string | null {
-    const values = new Set(this.selectedMarks(mark).map((m) => (m ? String(m.attrs.value) : null)));
-    return values.size === 1 ? [...values][0] : null;
+    return same(this.selectedMarks(mark).map((m) => (m ? String(m.attrs.value) : null)));
+  }
+
+  /** "paragraph", "heading1" to "heading6", "code_block", or null for a mixed selection. */
+  blockType(): string | null {
+    return same(this.selectedBlocks().map((n) => n.type.name + (n.type.name === "heading" ? n.attrs.level : "")));
+  }
+
+  /** A setting such as "align" if it is the same for all selected blocks, otherwise null. */
+  blockValue(name: string): unknown {
+    return same(this.selectedBlocks().map((n) => n.attrs[name] ?? null));
+  }
+
+  /** Whether the selection starts inside a node such as "blockquote" or "bullet_list". */
+  isInside(node: string): boolean {
+    const { $from } = this.view.state.selection;
+    for (let depth = $from.depth; depth > 0; depth--) if ($from.node(depth).type.name === node) return true;
+    return false;
   }
 
   setReadOnly(value: boolean): void {
@@ -185,6 +204,16 @@ export class Editor {
     this.themeListeners.clear();
     this.view.destroy();
     this.root.remove();
+  }
+
+  private selectedBlocks(): Node[] {
+    const { doc, selection } = this.view.state;
+    const found: Node[] = [];
+    for (const { $from, $to } of selection.ranges)
+      doc.nodesBetween($from.pos, $to.pos, (node) => {
+        if (node.isTextblock) found.push(node);
+      });
+    return found;
   }
 
   /** The mark, or undefined, for each selected piece of text. Never empty. */
