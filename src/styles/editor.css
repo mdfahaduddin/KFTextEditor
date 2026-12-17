@@ -329,3 +329,55 @@
 .kf .kf-dialog input[hidden] {
   display: none;
 }
+.kf .tableWrapper {
+  overflow-x: auto;
+}
+.kf .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--kf-accent, var(--kf-auto-accent)) 22%, transparent);
+  pointer-events: none;
+}
+.kf .column-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: 0;
+  width: 4px;
+  background: var(--kf-accent, var(--kf-auto-accent));
+  pointer-events: none;
+}
+.kf .resize-cursor {
+  cursor: col-resize;
+}
+.kf .kf-option:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.kf .kf-line {
+  height: 1px;
+  margin: 4px 0;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+.kf .kf-size-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 22px);
+  gap: 3px;
+  padding: 4px;
+}
+.kf .kf-size-cell {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 3px;
+}
+.kf .kf-size-cell[data-on] {
+  background: color-mix(in srgb, var(--kf-accent, var(--kf-auto-accent)) 35%, transparent);
+  border-color: var(--kf-accent, var(--kf-auto-accent));
+}
+.kf .kf-size {
+  font-size: 12px;
+  text-align: center;
+}

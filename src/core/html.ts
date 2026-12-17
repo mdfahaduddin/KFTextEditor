@@ -1,4 +1,7 @@
 import { DOMParser as ModelParser, DOMSerializer, Fragment, type Node, type Schema } from "prosemirror-model";
+import { EditorState } from "prosemirror-state";
+import { fixTables } from "prosemirror-tables";
+import { tidy } from "./tidy";
 
 const ignored = ["script", "style", "title", "meta", "template", "noscript"];
 
@@ -7,38 +10,13 @@ export function isEmptyDocument(doc: Node): boolean {
   return doc.childCount === 1 && first!.type.name === "paragraph" && first!.content.size === 0;
 }
 
-const media = "img, iframe";
-
-/** Rearranges HTML from other editors so that images and videos, which are blocks here, fit in. */
-function tidy(dom: HTMLElement | DocumentFragment): void {
-  const { ownerDocument } = dom;
-  // Many editors save an image inside a paragraph, which would stay behind, empty.
-  for (const paragraph of dom.querySelectorAll("p")) {
-    if (!paragraph.querySelector("img") || paragraph.textContent!.trim()) continue;
-    const figure = ownerDocument.createElement("figure");
-    figure.style.textAlign = paragraph.style.textAlign;
-    figure.append(...paragraph.childNodes);
-    paragraph.replaceWith(figure);
-  }
-  // List items start with text. Without it, the list would end at an item that starts with an image.
-  for (const item of dom.querySelectorAll("li")) {
-    if (item.firstElementChild?.matches("p, h1, h2, h3, h4, h5, h6")) continue;
-    const first = item.querySelector(media);
-    if (!first) continue;
-    const before = ownerDocument.createRange();
-    before.setStart(item, 0);
-    before.setEndBefore(first);
-    if (!before.toString().trim()) item.prepend(ownerDocument.createElement("p"));
-  }
-}
-
 class TidyParser extends ModelParser {
   parse(...[dom, options]: Parameters<ModelParser["parse"]>) {
-    tidy(dom as HTMLElement);
+    tidy(dom);
     return super.parse(dom, options);
   }
   parseSlice(...[dom, options]: Parameters<ModelParser["parseSlice"]>) {
-    tidy(dom as HTMLElement);
+    tidy(dom);
     return super.parseSlice(dom, options);
   }
 }
@@ -92,7 +70,9 @@ const writeSpaces = (doc: Node) =>
 /** Parses in an inert document, so scripts and event attributes never run. */
 export function parseHTML(html: string, schema: Schema): Node {
   const inert = new window.DOMParser().parseFromString(html, "text/html");
-  return readSpaces(modelParser(schema).parse(inert.body));
+  const doc = readSpaces(modelParser(schema).parse(inert.body));
+  // Adds missing cells now. Otherwise that would happen with the first edit, as if the user had done it.
+  return fixTables(EditorState.create({ doc }))?.doc ?? doc;
 }
 
 /** Returns "" for an empty document, so required-field checks work. */

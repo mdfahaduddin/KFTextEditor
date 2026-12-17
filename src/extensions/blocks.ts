@@ -54,7 +54,8 @@ const choice =
 
 function toggleBlockquote(type: NodeType): Command {
   return (state, dispatch, view) => {
-    const { $from, $to } = state.selection;
+    const { $from, $to, ranges } = state.selection;
+    if (ranges.length > 1) return false; // several table cells
     const range = $from.blockRange($to, (node) => node.type === type);
     if (!range) return wrapIn(type)(state, dispatch, view);
     const target = liftTarget(range);

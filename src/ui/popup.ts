@@ -46,6 +46,7 @@ export function openPopup(options: {
     window.removeEventListener("scroll", onScroll, true);
     window.removeEventListener("resize", place);
     popup.removeEventListener("focusout", onFocusOut);
+    sizes?.disconnect();
     popup.remove();
     onClose?.();
   };
@@ -73,6 +74,9 @@ export function openPopup(options: {
   window.addEventListener("scroll", onScroll, true);
   window.addEventListener("resize", place);
   popup.addEventListener("focusout", onFocusOut);
+  // Some content changes while it is open, for example from a menu to a colour picker.
+  const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+  sizes?.observe(content);
 
   place();
   content.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });

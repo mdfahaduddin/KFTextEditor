@@ -29,7 +29,7 @@ function readImage(img: HTMLElement, figure?: HTMLElement) {
 function readFigure(figure: HTMLElement) {
   const images = figure.querySelectorAll("img");
   const caption = figure.querySelector("figcaption")?.textContent;
-  if (images.length !== 1 || clean(figure.textContent) !== clean(caption)) return false;
+  if (images.length !== 1 || figure.querySelector("table") || clean(figure.textContent) !== clean(caption)) return false;
   return readImage(images[0], figure);
 }
 

@@ -161,3 +161,30 @@
   aspect-ratio: 16 / 9;
   border: 0;
 }
+/* A table wider than the page scrolls instead of stretching it. */
+.kf-content {
+  overflow-x: auto;
+}
+.kf-content table {
+  width: 100%;
+  margin: 0 0 0.75em;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.kf-content :is(td, th) {
+  position: relative;
+  padding: 0.4em 0.6em;
+  vertical-align: top;
+  text-align: start;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+}
+.kf-content th {
+  font-weight: 700;
+  background-color: color-mix(in srgb, currentColor 8%, transparent);
+}
+.kf-content :is(td, th) > :first-child {
+  margin-top: 0;
+}
+.kf-content :is(td, th) > :last-child {
+  margin-bottom: 0;
+}

@@ -9,7 +9,8 @@ function random(seed: number) {
   };
 }
 const words = [" ", "  ", "a", "b c", "\xa0", "<br>", "<strong> x</strong>", "<em>y </em>", '<a href="/l">z </a>', '<mark style="background-color: pink">m</mark>'];
-const commands = ["toggleBulletList", "toggleOrderedList", "toggleChecklist", "toggleBlockquote", "toggleCodeBlock", "toggleBold", "toggleCode", "indent", "outdent", "setParagraph", "insertHorizontalRule", "clearFormatting", "setImage"];
+const commands = ["toggleBulletList", "toggleOrderedList", "toggleChecklist", "toggleBlockquote", "toggleCodeBlock", "toggleBold", "toggleCode", "indent", "outdent", "setParagraph", "insertHorizontalRule", "clearFormatting", "setImage",
+  "addRowAfter", "addColumnBefore", "mergeCells", "splitCell", "toggleHeaderRow", "toggleHeaderColumn"];
 
 test("random documents survive saving, commands and replacement", () => {
   const { editor } = make();
@@ -21,7 +22,8 @@ test("random documents survive saving, commands and replacement", () => {
     const inline = () => Array.from({ length: next(5) }, () => words[next(words.length)]).join("");
     const block = () => [`<p>${inline()}</p>`, `<h2>${inline()}</h2>`, `<ul><li><p>${inline()}</p></li><li><p>q</p></li></ul>`,
       `<pre><code>l 1\n  l2</code></pre>`, `<blockquote><p>${inline()}</p></blockquote>`, "<hr>",
-      `<figure><img src="/a.png" alt="" width="50%"><figcaption>c</figcaption></figure>`][next(7)];
+      `<figure><img src="/a.png" alt="" width="50%"><figcaption>c</figcaption></figure>`,
+      `<table><tbody><tr><td><p>${inline()}</p></td><td colspan="2"><ul><li><p>t</p></li></ul></td></tr><tr><th><p>u</p></th><td><p>v</p></td><td><p>w</p></td></tr></tbody></table>`][next(8)];
     const html = () => Array.from({ length: 1 + next(4) }, block).join("");
 
     editor.setHTML(html()); // replaces the last document while a selection is somewhere in it

@@ -69,6 +69,7 @@ function listFromBlocks(listType: NodeType, itemType: NodeType): Command {
 /** Turns a list on or off, or changes the type of the list around the selection. */
 export function toggleList(listType: NodeType, itemType: NodeType): Command {
   return (state, dispatch, view) => {
+    if (state.selection.ranges.length > 1) return false; // several table cells
     const found = currentList(state);
     if (!found) {
       const { $from, $to } = state.selection;

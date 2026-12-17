@@ -2,11 +2,12 @@
 
 A free rich text editor for React and Next.js. MIT licensed: no paid tier, licence key, usage limit or tracking, in open or closed source products.
 
-> **Status: in development, not on npm yet.** Tables and clean-up of content pasted from Word are not ready.
+> **Status: in development, not on npm yet.** Clean-up of content pasted from Word is not ready.
 
 - Text formatting, headings, lists, checklists, links, quotes and code blocks
 - Images: upload, paste, drop, resize, align and caption
 - YouTube and Vimeo videos
+- Tables: merge and split cells, header rows, column widths, cell colours
 - Follows your app's theme, light, dark or custom, with no setup
 - Menus work inside modal dialogs
 - Plain HTML in and out
@@ -74,9 +75,13 @@ Without `onImageUpload`, images can only be added by web address. The editor nev
 
 Double-click an image to change its description, caption and width. Captions are plain text. Images are always on a line of their own.
 
+### Tables
+
+The table button shows a size grid. Inside a table it shows the commands for rows, columns and cells. Drag over cells to select several, and drag a column's border to change its width.
+
 ### Keyboard
 
-Alt+F10 moves from the text to the toolbar, and Escape closes a menu. Ctrl+K (⌘K) adds a link. In a list, Tab and Shift+Tab nest and lift, and Ctrl+Enter ticks a checklist item.
+Alt+F10 moves from the text to the toolbar, and Escape closes a menu. Ctrl+K (⌘K) adds a link. In a table, Tab and Shift+Tab move between cells, and Tab in the last cell adds a row. In a list, Tab and Shift+Tab nest and lift, and Ctrl+Enter ticks a checklist item.
 
 ## Theme
 
@@ -153,6 +158,8 @@ const clean = sanitizeHtml(html, {
     ul: ["class"],
     li: ["data-checked"],
     img: ["src", "alt", "width"],
+    td: ["colspan", "rowspan"],
+    th: ["colspan", "rowspan"],
     iframe: ["src", "width", "height", "title", "loading", "allow", "allowfullscreen", "referrerpolicy"],
   },
   allowedIframeHostnames: ["www.youtube-nocookie.com", "player.vimeo.com"],
@@ -167,6 +174,7 @@ const clean = sanitizeHtml(html, {
       "text-align": [/^(left|right|center|justify)$/],
       "line-height": [/^[\d.]+$/],
       "margin-left": [/^\d+px$/],
+      width: [/^\d+px$/],
     },
   },
 });
@@ -174,7 +182,7 @@ const clean = sanitizeHtml(html, {
 
 ## Moving existing content
 
-Loading HTML keeps what the editor supports and drops the rest. Text is kept, but unknown tags, classes and styles are removed, and for now so are tables. Images stored inside the HTML (`data:` addresses) and links around images are also removed. Keep a copy of old content before saving over it.
+Loading HTML keeps what the editor supports and drops the rest. Text is kept, but unknown tags, classes and styles are removed. A table's caption becomes a line of text above it. Images stored inside the HTML (`data:` addresses) and links around images are also removed. Keep a copy of old content before saving over it.
 
 ## Develop
 

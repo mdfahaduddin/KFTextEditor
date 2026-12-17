@@ -8,6 +8,7 @@ import { indent } from "./indent";
 import { link } from "./link";
 import { lists } from "./lists";
 import { marks } from "./marks";
+import { tables } from "./tables";
 import { textStyle } from "./text-style";
 import { video } from "./video";
 
@@ -18,5 +19,6 @@ import { video } from "./video";
 export function defaultExtensions(): Extension[] {
   return [
     base(), history(), lists(), checklist(), blocks(), indent(), link(), marks(), textStyle(), image(), video(),
+    tables(),
   ];
 }

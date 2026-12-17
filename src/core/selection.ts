@@ -10,13 +10,16 @@ export function textSelection({ selection, doc }: EditorState): Selection {
   return TextSelection.between(doc.resolve(0), doc.resolve(doc.content.size));
 }
 
-/** Makes a command work after Ctrl+A the way it does on selected text. */
+/** Makes a command work after Ctrl+A the way it does on selected text, and keeps everything selected. */
 export const onText =
   (command: Command): Command =>
   (state, dispatch, view) => {
-    const selection = textSelection(state);
-    const same = selection === state.selection;
-    return command(same ? state : state.apply(state.tr.setSelection(selection)), dispatch, view);
+    if (!(state.selection instanceof AllSelection)) return command(state, dispatch, view);
+    // The same state with another selection. Applying a transaction would let plugins narrow the selection.
+    const text: EditorState = Object.create(state, { selection: { value: textSelection(state) } });
+    const keepAll = dispatch && ((tr: typeof state.tr) =>
+      dispatch(tr.selectionSet || tr.storedMarksSet ? tr : tr.setSelection(new AllSelection(tr.doc))));
+    return command(text, keepAll, view);
   };
 
 /** The selected node, if it is of this type. */
