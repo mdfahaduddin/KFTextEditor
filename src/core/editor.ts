@@ -73,8 +73,7 @@ export class Editor {
         dispatchTransaction: (tr) => this.dispatch(tr),
       },
     );
-    this.view.dom.style.minHeight = cssSize(options.minHeight);
-    this.view.dom.style.maxHeight = cssSize(options.maxHeight);
+    this.setSize(options.minHeight, options.maxHeight);
     options.element.append(this.root);
     if (options.autoFocus) this.focus();
   }
@@ -122,6 +121,11 @@ export class Editor {
   setPlaceholder(value: string): void {
     this.placeholder = value;
     this.refresh();
+  }
+
+  setSize(minHeight?: number | string, maxHeight?: number | string): void {
+    this.view.dom.style.minHeight = cssSize(minHeight);
+    this.view.dom.style.maxHeight = cssSize(maxHeight);
   }
 
   /** Calls `listener` after every change of content, selection or mode. Returns an unsubscribe function. */

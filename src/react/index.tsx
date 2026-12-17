@@ -1,0 +1,111 @@
+"use client";
+
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { Editor, type EditorOptions } from "../core/editor";
+import { parseHTML } from "../core/html";
+import { ValueSync } from "./value-sync";
+
+export interface KFEditorProps extends Omit<EditorOptions, "element" | "content"> {
+  /** HTML, controlled. Pass back what `onChange` gives you. */
+  value?: string;
+  /** Starting HTML, uncontrolled. */
+  defaultValue?: string;
+  className?: string;
+}
+
+export interface KFEditorRef {
+  getHTML(): string;
+  setHTML(html: string): void;
+  getText(): string;
+  isEmpty(): boolean;
+  focus(): void;
+  run(name: string, args?: unknown): boolean;
+}
+
+/** `extensions` and `autoFocus` are read once, when the editor mounts. Other props can change. */
+export const KFEditor = forwardRef<KFEditorRef, KFEditorProps>(function KFEditor(props, ref) {
+  const host = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<Editor | null>(null);
+  const latest = useRef(props);
+  const sync = useRef(new ValueSync());
+  /** An app value that arrived while an input method was composing. */
+  const waiting = useRef<string | null>(null);
+
+  useEffect(() => {
+    latest.current = props;
+  });
+
+  useEffect(() => {
+    const { value, defaultValue, className: _, ...options } = latest.current;
+    sync.current = new ValueSync();
+    waiting.current = null;
+    const editor = new Editor({
+      ...options,
+      element: host.current!,
+      content: value ?? defaultValue,
+      onChange: (html) => {
+        // The app has already replaced this content, so reporting it would undo the app's change.
+        if (waiting.current !== null) return;
+        if (latest.current.value !== undefined) sync.current.sent(html);
+        latest.current.onChange?.(html);
+      },
+      onError: (error) => latest.current.onError?.(error),
+    });
+    editorRef.current = editor;
+    return () => {
+      editor.destroy();
+      editorRef.current = null;
+    };
+  }, []);
+
+  const { value, readOnly = false, placeholder = "", minHeight, maxHeight } = props;
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || value === undefined) return;
+    if (!sync.current.shouldReplace(value) && waiting.current === null) return;
+    if (parseHTML(value, editor.schema).eq(editor.view.state.doc)) {
+      waiting.current = null;
+      return;
+    }
+    if (!editor.view.composing) {
+      editor.setHTML(value);
+      return;
+    }
+    waiting.current = value;
+    const timer = setInterval(() => {
+      if (editor.view.isDestroyed) return clearInterval(timer);
+      if (editor.view.composing) return;
+      clearInterval(timer);
+      waiting.current = null;
+      editor.setHTML(value);
+    }, 30);
+    return () => clearInterval(timer);
+  }, [value]);
+
+  useEffect(() => editorRef.current?.setReadOnly(readOnly), [readOnly]);
+  useEffect(() => editorRef.current?.setPlaceholder(placeholder), [placeholder]);
+  useEffect(() => editorRef.current?.setSize(minHeight, maxHeight), [minHeight, maxHeight]);
+
+  useImperativeHandle(
+    ref,
+    () => {
+      const editor = () => {
+        if (!editorRef.current) throw new Error("KFEditor is not mounted");
+        return editorRef.current;
+      };
+      return {
+        getHTML: () => editor().getHTML(),
+        setHTML: (html) => editor().setHTML(html),
+        getText: () => editor().getText(),
+        isEmpty: () => editor().isEmpty(),
+        focus: () => editor().focus(),
+        run: (name, args) => editor().run(name, args),
+      };
+    },
+    [],
+  );
+
+  // The server renders only this box. The editor itself mounts in the browser.
+  return <div ref={host} className={props.className} style={{ minHeight }} />;
+});
