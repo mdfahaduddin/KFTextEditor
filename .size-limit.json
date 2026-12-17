@@ -1,0 +1,1 @@
+[{ "name": "Full editor, without React", "path": "dist/react.js", "ignore": ["react"], "limit": "150 kB", "gzip": true }]

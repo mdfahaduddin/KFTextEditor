@@ -54,7 +54,9 @@
     "example": "node scripts/example.mjs",
     "test:next": "playwright test --config playwright.next.config.ts",
     "typecheck": "tsc -p .",
-    "size": "size-limit"
+    "size": "size-limit",
+    "test:package": "node tests/package/check.mjs",
+    "check": "npm run typecheck && npm test && npm run build && npm run size && npm run test:package && npm run test:e2e && npm run test:next"
   },
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0"
