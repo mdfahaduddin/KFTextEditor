@@ -58,7 +58,7 @@ export const KFEditor = forwardRef<KFEditorRef, KFEditorProps>(function KFEditor
     };
   }, []);
 
-  const { value, readOnly = false, placeholder = "", minHeight, maxHeight } = props;
+  const { value, readOnly = false, placeholder = "", minHeight, maxHeight, theme = "auto" } = props;
 
   useEffect(() => {
     const editor = editorRef.current;
@@ -86,6 +86,8 @@ export const KFEditor = forwardRef<KFEditorRef, KFEditorProps>(function KFEditor
   useEffect(() => editorRef.current?.setReadOnly(readOnly), [readOnly]);
   useEffect(() => editorRef.current?.setPlaceholder(placeholder), [placeholder]);
   useEffect(() => editorRef.current?.setSize(minHeight, maxHeight), [minHeight, maxHeight]);
+
+  useEffect(() => editorRef.current?.setTheme(theme), [theme]);
 
   useImperativeHandle(
     ref,

@@ -7,8 +7,10 @@ import { EditorState, type Plugin, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { defaultExtensions } from "../extensions";
 import { placeholderPlugin } from "../extensions/placeholder";
+import { ensureContrast, isDark, parseColor, toCSS, type RGB } from "./color";
 import { combineExtensions, type Extension, type ExtensionCommand } from "./extension";
 import { isEmptyDocument, modelParser, parseHTML, serializeHTML } from "./html";
+import { measureBackground, watchTheme, type Theme } from "./theme";
 
 export interface EditorOptions {
   /** The editor adds one child, `div.kf`, to this element. */
@@ -23,10 +25,18 @@ export interface EditorOptions {
   minHeight?: number | string;
   /** Content scrolls past this height. A number means px. */
   maxHeight?: number | string;
+  /** "auto", the default, follows the host app. */
+  theme?: Theme;
   /** Called after user changes and `run()`, never on mount or from `setHTML()`. */
   onChange?(html: string): void;
   onError?(error: Error): void;
 }
+
+const accent: RGB = [37, 99, 235];
+const fixedThemes: Record<"light" | "dark", { surface: RGB; text: RGB }> = {
+  light: { surface: [255, 255, 255], text: [24, 24, 27] },
+  dark: { surface: [24, 24, 27], text: [228, 228, 231] },
+};
 
 const cssSize = (value: number | string | undefined) =>
   value === undefined ? "" : typeof value === "number" ? `${value}px` : value;
@@ -38,6 +48,10 @@ export class Editor {
   private readonly commands: Record<string, ExtensionCommand>;
   private readonly plugins: Plugin[];
   private readonly listeners = new Set<() => void>();
+  private readonly themeListeners = new Set<() => void>();
+  private readonly stopWatching: () => void;
+  private theme: Theme;
+  private currentBackground: RGB = [255, 255, 255];
   private placeholder: string;
   private readOnly: boolean;
 
@@ -75,6 +89,9 @@ export class Editor {
     );
     this.setSize(options.minHeight, options.maxHeight);
     options.element.append(this.root);
+    this.theme = options.theme ?? "auto";
+    this.updateTheme();
+    this.stopWatching = watchTheme(this.root, () => this.updateTheme());
     if (options.autoFocus) this.focus();
   }
 
@@ -123,6 +140,22 @@ export class Editor {
     this.refresh();
   }
 
+  /** The colour behind the text. */
+  get background(): RGB {
+    return this.currentBackground;
+  }
+
+  setTheme(theme: Theme): void {
+    this.theme = theme;
+    this.updateTheme();
+  }
+
+  /** Calls `listener` when the colours around the text change. Returns an unsubscribe function. */
+  onThemeChange(listener: () => void): () => void {
+    this.themeListeners.add(listener);
+    return () => this.themeListeners.delete(listener);
+  }
+
   setSize(minHeight?: number | string, maxHeight?: number | string): void {
     this.view.dom.style.minHeight = cssSize(minHeight);
     this.view.dom.style.maxHeight = cssSize(maxHeight);
@@ -136,9 +169,29 @@ export class Editor {
 
   destroy(): void {
     if (this.view.isDestroyed) return;
+    this.stopWatching();
     this.listeners.clear();
+    this.themeListeners.clear();
     this.view.destroy();
     this.root.remove();
+  }
+
+  private updateTheme(): void {
+    const { root, theme } = this;
+    const fixed = theme === "auto" ? null : fixedThemes[theme];
+    root.dataset.kfTheme = theme;
+    const chosen = parseColor(getComputedStyle(root).getPropertyValue("--kf-surface"));
+    const background = chosen
+      ? (chosen.slice(0, 3) as RGB)
+      : (fixed?.surface ?? measureBackground(root.parentElement ?? root));
+    const changed = toCSS(background) !== toCSS(this.currentBackground);
+    this.currentBackground = background;
+    root.dataset.kfScheme = isDark(background) ? "dark" : "light";
+    root.style.setProperty("--kf-auto-surface", toCSS(background));
+    root.style.setProperty("--kf-auto-accent", toCSS(ensureContrast(accent, background)));
+    if (fixed) root.style.setProperty("--kf-auto-text", toCSS(fixed.text));
+    else root.style.removeProperty("--kf-auto-text");
+    if (changed) for (const listener of [...this.themeListeners]) listener();
   }
 
   private createState(html: string): EditorState {

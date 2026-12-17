@@ -4,9 +4,19 @@
   position: relative;
   color: inherit;
   font: inherit;
-  background: transparent;
+  background: var(--kf-surface, transparent);
   border: 1px solid var(--kf-border, color-mix(in srgb, currentColor 22%, transparent));
   border-radius: var(--kf-radius, 8px);
+}
+.kf.kf[data-kf-scheme="dark"] {
+  color-scheme: dark;
+}
+.kf.kf[data-kf-scheme="light"] {
+  color-scheme: light;
+}
+.kf.kf:is([data-kf-theme="light"], [data-kf-theme="dark"]) {
+  color: var(--kf-auto-text);
+  background: var(--kf-surface, var(--kf-auto-surface));
 }
 .kf .kf-content {
   box-sizing: border-box;
