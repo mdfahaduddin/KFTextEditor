@@ -22,7 +22,12 @@ function pageColor(): RGB {
 export function measureBackground(element: Element): RGB {
   const layers: RGBA[] = [];
   for (let e: Element | null = element; e; e = parentOf(e)) {
-    const color = parseColor(getComputedStyle(e).backgroundColor);
+    const { backgroundColor, backgroundImage } = getComputedStyle(e);
+    // MUI lightens dark surfaces, such as dialogs, with a gradient between two equal colours.
+    const overlay = /^linear-gradient\((.+\)), \1\)$/.exec(backgroundImage)?.[1];
+    const tint = overlay && parseColor(overlay);
+    if (tint) layers.push(tint);
+    const color = parseColor(backgroundColor);
     if (color && color[3] > 0) layers.push(color);
     if (color && color[3] >= 1) break;
   }
