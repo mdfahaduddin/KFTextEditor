@@ -22,7 +22,7 @@ export interface KFEditorRef {
   run(name: string, args?: unknown): boolean;
 }
 
-/** `extensions` and `autoFocus` are read once, when the editor mounts. Other props can change. */
+/** `toolbar`, `labels`, `extensions` and `autoFocus` are read once, when the editor mounts. Other props can change. */
 export const KFEditor = forwardRef<KFEditorRef, KFEditorProps>(function KFEditor(props, ref) {
   const host = useRef<HTMLDivElement>(null);
   const editorRef = useRef<Editor | null>(null);

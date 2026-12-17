@@ -2,6 +2,7 @@ import { inputRules, type InputRule } from "prosemirror-inputrules";
 import { keymap } from "prosemirror-keymap";
 import { Schema, type MarkSpec, type NodeSpec } from "prosemirror-model";
 import type { Command, Plugin } from "prosemirror-state";
+import type { ToolbarItem } from "../ui/toolbar";
 
 /** Builds a command from optional arguments. Validate `args`: they come from app code. */
 export type ExtensionCommand = (args?: unknown) => Command;
@@ -19,12 +20,15 @@ export interface Extension {
   keys?(ctx: ExtensionContext): Record<string, Command>;
   inputRules?(ctx: ExtensionContext): InputRule[];
   plugins?(ctx: ExtensionContext): Plugin[];
+  /** Buttons this feature offers. Their names go in the `toolbar` option. */
+  toolbar?: ToolbarItem[];
 }
 
 export interface Combined {
   schema: Schema;
   commands: Record<string, ExtensionCommand>;
   plugins: Plugin[];
+  toolbar: ToolbarItem[];
 }
 
 function addUnique<T>(target: Record<string, T>, source: Record<string, T> | undefined, kind: string) {
@@ -53,6 +57,7 @@ export function combineExtensions(extensions: Extension[]): Combined {
   return {
     schema,
     commands,
+    toolbar: extensions.flatMap((e) => e.toolbar ?? []),
     plugins: [
       ...extensions.flatMap((e) => e.plugins?.(ctx) ?? []),
       inputRules({ rules: extensions.flatMap((e) => e.inputRules?.(ctx) ?? []) }),

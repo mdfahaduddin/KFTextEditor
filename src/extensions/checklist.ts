@@ -2,8 +2,9 @@ import { InputRule } from "prosemirror-inputrules";
 import type { Node } from "prosemirror-model";
 import { Plugin, type Command } from "prosemirror-state";
 import type { EditorView, NodeView, ViewMutationRecord } from "prosemirror-view";
+import { commandItem } from "../ui/toolbar";
 import type { Extension } from "../core/extension";
-import { toggleList } from "./lists";
+import { currentList, toggleList } from "./lists";
 
 /** An item with a real checkbox, so it works with a keyboard and a screen reader. */
 class CheckItemView implements NodeView {
@@ -13,6 +14,7 @@ class CheckItemView implements NodeView {
 
   constructor(node: Node, view: EditorView, getPos: () => number | undefined) {
     this.input.type = "checkbox";
+    this.input.setAttribute("form", ""); // keeps it out of any form around the editor
     this.input.contentEditable = "false";
     this.input.addEventListener("click", (event) => {
       if (!view.editable) event.preventDefault();
@@ -90,6 +92,12 @@ export function checklist(): Extension {
       "Mod-Shift-9": toggleList(nodes.check_list, nodes.check_item),
       "Mod-Enter": toggleChecked,
     }),
+    toolbar: [
+      commandItem("checklist", "toggleChecklist", {
+        shortcut: "Mod-Shift-9",
+        isActive: (editor) => currentList(editor.view.state)?.list.type.name === "check_list",
+      }),
+    ],
     inputRules: ({ schema: { nodes } }) => [
       new InputRule(/^\[( |x)?\]\s$/, (state, match, start, end) => {
         const tr = state.tr.delete(start, end);

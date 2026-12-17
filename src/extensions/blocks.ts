@@ -6,7 +6,11 @@ import type { Attrs, NodeType, Schema } from "prosemirror-model";
 import { TextSelection, type Command, type Transaction } from "prosemirror-state";
 import { liftTarget } from "prosemirror-transform";
 import { alignments, blockAttrs, lineHeights } from "../core/block-attrs";
+import type { Editor } from "../core/editor";
 import type { Extension, ExtensionCommand } from "../core/extension";
+import { icons } from "../ui/icons.generated";
+import { listPicker, type ListItem } from "../ui/pickers";
+import { commandItem, type ToolbarItem } from "../ui/toolbar";
 
 /** Changes the block type and keeps alignment, line height, indent and direction. */
 function changeType(type: NodeType, attrs: Attrs | null = null): Command {
@@ -70,6 +74,66 @@ function addRule(tr: Transaction, schema: Schema): Transaction {
   return tr.setSelection(TextSelection.create(tr.doc, after + 1)).scrollIntoView();
 }
 
+const levels = [1, 2, 3, 4, 5, 6];
+
+function blockLabel(editor: Editor, type: string | null): string {
+  const level = /^heading(\d)$/.exec(type ?? "")?.[1];
+  if (level) return `${editor.label("heading")} ${level}`;
+  return editor.label(type === "paragraph" ? "paragraph" : type === "code_block" ? "codeBlock" : "blockType");
+}
+
+const blockTypeItem: ToolbarItem = {
+  name: "blockType",
+  text: (editor) => blockLabel(editor, editor.blockType()),
+  popup: (editor, close) =>
+    listPicker({
+      label: editor.label("blockType"),
+      items: [
+        { label: editor.label("paragraph"), value: "paragraph" },
+        ...levels.map((level) => ({
+          label: blockLabel(editor, `heading${level}`),
+          value: `heading${level}`,
+          style: `font-weight: 700; font-size: ${1.5 - level * 0.08}em`,
+        })),
+      ],
+      current: editor.blockType(),
+      onPick: (value) => {
+        close();
+        editor.focus();
+        if (value === "paragraph") editor.run("setParagraph");
+        else editor.run("setHeading", Number(value!.slice(-1)));
+      },
+    }),
+};
+
+const settingItem = (
+  name: "align" | "lineHeight",
+  command: string,
+  items: (editor: Editor) => ListItem[],
+): ToolbarItem => ({
+  name,
+  icon: icons[name],
+  isEnabled: (editor) => editor.can(command, null),
+  popup: (editor, close) =>
+    listPicker({
+      label: editor.label(name),
+      items: [{ label: editor.label("default"), value: null }, ...items(editor)],
+      current: editor.blockValue(name) as string | null,
+      onPick: (value) => {
+        close();
+        editor.focus();
+        editor.run(command, value);
+      },
+    }),
+});
+
+const alignIcons: Record<string, string> = {
+  left: icons.align,
+  center: icons.alignCenter,
+  right: icons.alignRight,
+  justify: icons.alignJustify,
+};
+
 export function blocks(): Extension {
   return {
     name: "blocks",
@@ -79,7 +143,7 @@ export function blocks(): Extension {
         content: "inline*",
         group: "block",
         defining: true,
-        parseDOM: [1, 2, 3, 4, 5, 6].map((level) => ({
+        parseDOM: levels.map((level) => ({
           tag: `h${level}`,
           getAttrs: (dom) => ({ ...blockAttrs.parse(dom), level }),
         })),
@@ -104,12 +168,22 @@ export function blocks(): Extension {
       horizontal_rule: { group: "block", parseDOM: [{ tag: "hr" }], toDOM: () => ["hr"] },
     },
 
+    toolbar: [
+      blockTypeItem,
+      commandItem("blockquote", "toggleBlockquote", { isActive: (editor) => editor.isInside("blockquote") }),
+      commandItem("codeBlock", "toggleCodeBlock", { isActive: (editor) => editor.isInside("code_block") }),
+      commandItem("horizontalRule", "insertHorizontalRule"),
+      settingItem("align", "setAlign", (editor) =>
+        alignments.map((value) => ({ label: editor.label(value), value, icon: alignIcons[value] }))),
+      settingItem("lineHeight", "setLineHeight", () => lineHeights.map((value) => ({ label: value, value }))),
+    ],
+
     commands: ({ schema }) => {
       const { paragraph, heading, blockquote, code_block } = schema.nodes;
       return {
         setParagraph: () => changeType(paragraph),
         setHeading: (level) =>
-          [1, 2, 3, 4, 5, 6].includes(level as number) ? changeType(heading, { level }) : () => false,
+          levels.includes(level as number) ? changeType(heading, { level }) : () => false,
         toggleBlockquote: () => toggleBlockquote(blockquote),
         toggleCodeBlock: () => (state, dispatch, view) =>
           (state.selection.$from.parent.type === code_block ? changeType(paragraph) : changeType(code_block))(
@@ -127,7 +201,7 @@ export function blocks(): Extension {
     keys: ({ schema }) => ({
       "Mod-Alt-0": changeType(schema.nodes.paragraph),
       ...Object.fromEntries(
-        [1, 2, 3, 4, 5, 6].map((level) => [`Mod-Alt-${level}`, changeType(schema.nodes.heading, { level })]),
+        levels.map((level) => [`Mod-Alt-${level}`, changeType(schema.nodes.heading, { level })]),
       ),
       Enter: chainCommands(
         newlineInCode,

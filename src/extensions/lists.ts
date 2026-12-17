@@ -2,6 +2,7 @@ import { wrappingInputRule } from "prosemirror-inputrules";
 import type { Node, NodeType } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from "prosemirror-schema-list";
 import { TextSelection, type Command, type EditorState } from "prosemirror-state";
+import { commandItem } from "../ui/toolbar";
 import type { Extension } from "../core/extension";
 
 const isItem = (node: Node) => node.type.name === "list_item" || node.type.name === "check_item";
@@ -83,6 +84,16 @@ export function lists(): Extension {
       Tab: tab(sinkListItem),
       "Shift-Tab": tab(liftListItem),
     }),
+    toolbar: [
+      commandItem("bulletList", "toggleBulletList", {
+        shortcut: "Mod-Shift-8",
+        isActive: (editor) => currentList(editor.view.state)?.list.type.name === "bullet_list",
+      }),
+      commandItem("orderedList", "toggleOrderedList", {
+        shortcut: "Mod-Shift-7",
+        isActive: (editor) => currentList(editor.view.state)?.list.type.name === "ordered_list",
+      }),
+    ],
     inputRules: ({ schema: { nodes } }) => [
       wrappingInputRule(/^\s*[-*]\s$/, nodes.bullet_list),
       wrappingInputRule(

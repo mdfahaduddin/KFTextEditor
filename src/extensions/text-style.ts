@@ -1,6 +1,9 @@
 import type { MarkSpec, MarkType, ParseRule } from "prosemirror-model";
 import type { Command } from "prosemirror-state";
 import type { Extension, ExtensionCommand } from "../core/extension";
+import { icons } from "../ui/icons.generated";
+import { colorPicker, listPicker, type ListItem } from "../ui/pickers";
+import type { ToolbarItem } from "../ui/toolbar";
 import { safeColor, safeFontFamily, safeFontSize } from "../core/safe";
 
 type Check = (value: string) => string | null;
@@ -62,6 +65,50 @@ const command =
     return value === null && args !== null ? () => false : setValue(type, value);
   };
 
+// Names only: a font shows if the reader's device or the app has it.
+const fonts = ["Arial", "Georgia", "Times New Roman", "Courier New", "Verdana", "Noto Sans Bengali", "SolaimanLipi"];
+const sizes = [12, 14, 16, 18, 20, 24, 30, 36, 48];
+const firstFont = (value: string) => value.split(",")[0].replace(/["']/g, "").trim();
+
+const listItem = (name: string, command: string, items: ListItem[], show: (value: string) => string): ToolbarItem => ({
+  name,
+  isEnabled: (editor) => editor.can(command, null),
+  text: (editor) => {
+    const value = editor.markValue(name);
+    return value === null ? editor.label(name) : show(value);
+  },
+  popup: (editor, close) => {
+    const value = editor.markValue(name);
+    return listPicker({
+      label: editor.label(name),
+      items: [{ label: editor.label("default"), value: null }, ...items],
+      current: value && (items.find((i) => show(i.value!) === show(value))?.value ?? value),
+      onPick: (picked) => {
+        close();
+        editor.focus();
+        editor.run(command, picked);
+      },
+    });
+  },
+});
+
+const colorItem = (name: "textColor" | "highlight", command: string): ToolbarItem => ({
+  name,
+  icon: icons[name],
+  isEnabled: (editor) => editor.can(command, null),
+  popup: (editor, close) =>
+    colorPicker({
+      label: editor.label(name),
+      current: editor.markValue(name),
+      text: (key) => editor.label(key),
+      onPick: (picked) => {
+        close();
+        editor.focus();
+        editor.run(command, picked);
+      },
+    }),
+});
+
 /** Colours, fonts and sizes. Each mark holds its CSS value in `value`. */
 export function textStyle(): Extension {
   return {
@@ -72,6 +119,22 @@ export function textStyle(): Extension {
       fontFamily: valueMark("span", "font-family", safeFontFamily, [attribute("font[face]", "face", safeFontFamily)]),
       fontSize: valueMark("span", "font-size", safeFontSize),
     },
+    toolbar: [
+      listItem(
+        "fontFamily",
+        "setFontFamily",
+        fonts.map((font) => ({ label: font, value: font, style: `font-family: "${font}"` })),
+        firstFont,
+      ),
+      listItem(
+        "fontSize",
+        "setFontSize",
+        sizes.map((size) => ({ label: String(size), value: `${size}px` })),
+        (value) => value.replace(/px$/, ""),
+      ),
+      colorItem("textColor", "setTextColor"),
+      colorItem("highlight", "setHighlight"),
+    ],
     commands: ({ schema }) => ({
       setTextColor: command(schema.marks.textColor, safeColor),
       setHighlight: command(schema.marks.highlight, safeColor),

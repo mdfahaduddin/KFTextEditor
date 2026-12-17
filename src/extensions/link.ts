@@ -2,6 +2,8 @@ import type { Mark, Node } from "prosemirror-model";
 import { Plugin, type Command, type EditorState } from "prosemirror-state";
 import type { Extension, ExtensionCommand } from "../core/extension";
 import { safeLinkUrl } from "../core/safe";
+import { linkDialog } from "../ui/link-dialog";
+import { commandItem } from "../ui/toolbar";
 
 export interface LinkInfo {
   href: string;
@@ -93,6 +95,15 @@ export function link(): Extension {
       },
     },
     commands: () => ({ setLink, removeLink: () => removeLink }),
+    toolbar: [
+      commandItem("link", "setLink", {
+        shortcut: "Mod-K",
+        isEnabled: (editor) => editor.can("setLink", { href: "#" }),
+        isActive: (editor) => !!getLink(editor.view.state),
+        run: undefined,
+        popup: linkDialog,
+      }),
+    ],
     plugins: () => [
       new Plugin({
         props: {

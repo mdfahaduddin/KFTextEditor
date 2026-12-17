@@ -1,6 +1,7 @@
 import { toggleMark } from "prosemirror-commands";
 import type { MarkSpec, ParseRule } from "prosemirror-model";
 import type { Command } from "prosemirror-state";
+import { commandItem } from "../ui/toolbar";
 import type { Extension } from "../core/extension";
 
 /** Skips a tag whose own style switches it off, as in the <b> Google Docs wraps around a copy. */
@@ -50,6 +51,21 @@ export function marks(): Extension {
   return {
     name: "marks",
     marks: specs,
+    toolbar: [
+      ...(
+        [
+          ["bold", "toggleBold", "Mod-B"],
+          ["italic", "toggleItalic", "Mod-I"],
+          ["underline", "toggleUnderline", "Mod-U"],
+          ["strike", "toggleStrike", "Mod-Shift-X"],
+          ["code", "toggleCode", "Mod-E"],
+          ["subscript", "toggleSubscript", "Mod-,"],
+          ["superscript", "toggleSuperscript", "Mod-."],
+        ] as const
+      ).map(([name, command, shortcut]) =>
+        commandItem(name, command, { shortcut, isActive: (editor) => editor.isActive(name) })),
+      commandItem("clearFormatting", "clearFormatting", { shortcut: "Mod-\\" }),
+    ],
     commands: ({ schema }) => ({
       toggleBold: () => toggleMark(schema.marks.bold),
       toggleItalic: () => toggleMark(schema.marks.italic),

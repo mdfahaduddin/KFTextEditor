@@ -1,6 +1,8 @@
-import { StrictMode, useRef, useState, type ReactNode } from "react";
+import * as RadixDialog from "@radix-ui/react-dialog";
+import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { KFEditor, type KFEditorProps } from "../../../src/react";
+import { adaptContentColors } from "../../../src";
 import "../../../src/styles/content.css";
 import "../../../src/styles/editor.css";
 
@@ -51,7 +53,7 @@ function addCSS(css: string) {
 }
 
 const start = params.get("start");
-if (params.get("case") === "theme" && start !== "scheme" && start !== "system") addCSS(themeCSS);
+if (["theme", "saved"].includes(params.get("case")!) && start !== "scheme" && start !== "system") addCSS(themeCSS);
 if (start === "dark") document.documentElement.className = "dark";
 if (start === "scheme") addCSS("html{color-scheme:dark}");
 if (start === "system") addCSS("html{color-scheme:light dark}");
@@ -86,6 +88,78 @@ function ThemeCase() {
   );
 }
 
+const list = params.get("toolbar");
+const bold = params.get("bold");
+const options: Partial<KFEditorProps> = {
+  readOnly: params.has("readonly"),
+  toolbar: list === "false" ? false : list?.split(","),
+  labels: bold ? { bold } : undefined,
+};
+
+function FormCase() {
+  const [submits, setSubmits] = useState(0);
+  const [changes, setChanges] = useState(0);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        setSubmits((n) => n + 1);
+      }}
+      onChange={() => setChanges((n) => n + 1)}
+    >
+      <Controlled />
+      <button id="submit">Submit</button>
+      <output data-testid="submits">{submits}</output>
+      <output data-testid="formchanges">{changes}</output>
+    </form>
+  );
+}
+
+function ModalCase() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button id="open" onClick={() => dialog.current!.showModal()}>Open</button>
+      <dialog ref={dialog} style={{ width: 600, height: 260, overflow: "hidden" }}><Controlled /></dialog>
+    </>
+  );
+}
+
+const RadixCase = () => (
+  <RadixDialog.Root>
+    <RadixDialog.Trigger id="open">Open</RadixDialog.Trigger>
+    <RadixDialog.Portal>
+      <RadixDialog.Overlay style={{ position: "fixed", inset: 0, background: "#0006" }} />
+      <RadixDialog.Content
+        aria-describedby={undefined}
+        style={{
+          position: "fixed", top: 40, left: "50%", transform: "translateX(-50%)", zIndex: 50,
+          width: 600, height: 260, overflow: "hidden", background: "#fff",
+        }}
+      >
+        <RadixDialog.Title>Edit</RadixDialog.Title>
+        <Controlled />
+      </RadixDialog.Content>
+    </RadixDialog.Portal>
+  </RadixDialog.Root>
+);
+
+function SavedCase() {
+  const element = useRef<HTMLDivElement>(null);
+  const undo = useRef(() => {});
+  useEffect(() => {
+    undo.current = adaptContentColors(element.current!);
+    return undo.current;
+  }, []);
+  return (
+    <>
+      <button id="dark" onClick={() => document.documentElement.classList.add("dark")}>dark</button>
+      <button id="undo" onClick={() => undo.current()}>undo</button>
+      <div className="kf"><div id="saved" className="kf-content" ref={element} dangerouslySetInnerHTML={{ __html: initial }} /></div>
+    </>
+  );
+}
+
 const cases: Record<string, () => ReactNode> = {
   controlled: () => <Controlled readOnly={params.has("readonly")} />,
   debounced: () => <Controlled delay={300} />,
@@ -94,6 +168,14 @@ const cases: Record<string, () => ReactNode> = {
     <Controlled>{(set) => <button id="external" onClick={() => set("<p>external</p>")}>Replace</button>}</Controlled>
   ),
   theme: () => <ThemeCase />,
+  toolbar: () => <Controlled {...options} />,
+  form: () => <FormCase />,
+  modal: () => <ModalCase />,
+  radix: () => <RadixCase />,
+  card: () => (
+    <div style={{ height: 240, overflow: "hidden", transform: "translateZ(0)", border: "1px solid #ccc" }}><Controlled /></div>
+  ),
+  saved: () => <SavedCase />,
   strict: () => <StrictMode><Controlled /></StrictMode>,
 };
 

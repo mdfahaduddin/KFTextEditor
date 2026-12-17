@@ -7,7 +7,12 @@ import { EditorState, type Plugin, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { defaultExtensions } from "../extensions";
 import { placeholderPlugin } from "../extensions/placeholder";
-import { ensureContrast, isDark, parseColor, toCSS, type RGB } from "./color";
+import { readableColorsPlugin } from "../extensions/readable-colors";
+import { defaultLabels } from "../ui/labels";
+import { linkDialog } from "../ui/link-dialog";
+import { openPopup } from "../ui/popup";
+import { defaultToolbar, Toolbar } from "../ui/toolbar";
+import { blend, ensureContrast, isDark, parseColor, toCSS, type RGB } from "./color";
 import { combineExtensions, type Extension, type ExtensionCommand } from "./extension";
 import { isEmptyDocument, modelParser, parseHTML, serializeHTML } from "./html";
 import { measureBackground, watchTheme, type Theme } from "./theme";
@@ -25,6 +30,10 @@ export interface EditorOptions {
   minHeight?: number | string;
   /** Content scrolls past this height. A number means px. */
   maxHeight?: number | string;
+  /** Button names in order, with "|" between groups, or false for no toolbar. */
+  toolbar?: string[] | false;
+  /** Replaces interface text. The keys are in `defaultLabels`. */
+  labels?: Record<string, string>;
   /** "auto", the default, follows the host app. */
   theme?: Theme;
   /** Called after user changes and `run()`, never on mount or from `setHTML()`. */
@@ -55,6 +64,9 @@ export class Editor {
   private readonly stopWatching: () => void;
   private theme: Theme;
   private currentBackground: RGB = [255, 255, 255];
+  private currentText: RGB = [0, 0, 0];
+  private readonly toolbar: Toolbar | null = null;
+  private closeLinkPopup: (() => void) | null = null;
   private placeholder: string;
   private readOnly: boolean;
 
@@ -66,10 +78,18 @@ export class Editor {
     this.readOnly = options.readOnly ?? false;
     this.plugins = [
       ...combined.plugins,
+      keymap({
+        "Mod-k": () => this.openLinkDialog(),
+        "Alt-F10": () => {
+          this.toolbar?.focus();
+          return !!this.toolbar;
+        },
+      }),
       keymap(baseKeymap),
       dropCursor({ color: false, class: "kf-dropcursor" }),
       gapCursor(),
       placeholderPlugin(() => this.placeholder),
+      readableColorsPlugin(() => ({ background: this.currentBackground, text: this.currentText })),
     ];
 
     this.root = document.createElement("div");
@@ -83,7 +103,7 @@ export class Editor {
           class: "kf-content",
           role: "textbox",
           "aria-multiline": "true",
-          "aria-label": this.placeholder || "Rich text editor",
+          "aria-label": this.placeholder || this.label("editor"),
           "aria-readonly": String(this.readOnly),
         }),
         clipboardParser: modelParser(this.schema),
@@ -91,6 +111,18 @@ export class Editor {
       },
     );
     this.setSize(options.minHeight, options.maxHeight);
+    if (options.toolbar !== false) {
+      this.toolbar = new Toolbar(this, combined.toolbar, options.toolbar ?? defaultToolbar);
+      this.root.prepend(this.toolbar.dom);
+    }
+    // Changes to our own fields must not look like changes to a form around the editor.
+    for (const type of ["input", "change"]) this.root.addEventListener(type, (event) => event.stopPropagation());
+    // Safari types into the still-selected text when a button has focus.
+    this.root.addEventListener("keydown", (event) => {
+      const onButton = event.target instanceof HTMLElement && event.target.matches("button, input[type=checkbox]");
+      if (onButton && event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey)
+        event.preventDefault();
+    });
     options.element.append(this.root);
     this.theme = options.theme ?? "auto";
     this.updateTheme();
@@ -160,6 +192,31 @@ export class Editor {
     return false;
   }
 
+  get isReadOnly(): boolean {
+    return this.readOnly;
+  }
+
+  /** Interface text for a key of `defaultLabels`, or for the name of a custom toolbar item. */
+  label(key: string): string {
+    return this.options.labels?.[key] ?? defaultLabels[key] ?? key;
+  }
+
+  /** Opens the link dialog at its toolbar button, or at the cursor if there is none. */
+  openLinkDialog(): boolean {
+    if (!this.can("setLink", { href: "#" })) return false;
+    if (this.toolbar?.open("link")) return true;
+    this.closeLinkPopup?.();
+    const { node } = this.view.domAtPos(this.view.state.selection.from);
+    this.closeLinkPopup = openPopup({
+      root: this.root,
+      anchor: node instanceof HTMLElement ? node : (node.parentElement ?? this.view.dom),
+      content: linkDialog(this, () => this.closeLinkPopup?.()),
+      label: this.label("link"),
+      onClose: () => (this.closeLinkPopup = null),
+    });
+    return true;
+  }
+
   setReadOnly(value: boolean): void {
     this.readOnly = value;
     this.refresh();
@@ -200,6 +257,8 @@ export class Editor {
   destroy(): void {
     if (this.view.isDestroyed) return;
     this.stopWatching();
+    this.toolbar?.destroy();
+    this.closeLinkPopup?.();
     this.listeners.clear();
     this.themeListeners.clear();
     this.view.destroy();
@@ -238,14 +297,20 @@ export class Editor {
     const background = chosen
       ? (chosen.slice(0, 3) as RGB)
       : (fixed?.surface ?? measureBackground(root.parentElement ?? root));
-    const changed = toCSS(background) !== toCSS(this.currentBackground);
+    const color = parseColor(getComputedStyle(root).color);
+    const text = fixed?.text ?? (color ? blend(color, background) : this.currentText);
+    const changed =
+      toCSS(background) !== toCSS(this.currentBackground) || toCSS(text) !== toCSS(this.currentText);
     this.currentBackground = background;
+    this.currentText = text;
     root.dataset.kfScheme = isDark(background) ? "dark" : "light";
     root.style.setProperty("--kf-auto-surface", toCSS(background));
     root.style.setProperty("--kf-auto-accent", toCSS(ensureContrast(accent, background)));
     if (fixed) root.style.setProperty("--kf-auto-text", toCSS(fixed.text));
     else root.style.removeProperty("--kf-auto-text");
-    if (changed) for (const listener of [...this.themeListeners]) listener();
+    if (!changed) return;
+    this.view.setProps({}); // redraws colours adjusted for the background
+    for (const listener of [...this.themeListeners]) listener();
   }
 
   private createState(html: string): EditorState {
