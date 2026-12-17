@@ -1,3 +1,4 @@
+import { chainCommands, newlineInCode } from "prosemirror-commands";
 import type { Extension } from "../core/extension";
 
 export function base(): Extension {
@@ -16,5 +17,11 @@ export function base(): Extension {
         leafText: () => "\n",
       },
     },
+    keys: ({ schema }) => ({
+      "Shift-Enter": chainCommands(newlineInCode, (state, dispatch) => {
+        dispatch?.(state.tr.replaceSelectionWith(schema.nodes.hard_break.create()).scrollIntoView());
+        return true;
+      }),
+    }),
   };
 }

@@ -1,0 +1,53 @@
+/* The doubled class beats element resets such as Tailwind Preflight, layered or not. */
+.kf.kf {
+  box-sizing: border-box;
+  position: relative;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 1px solid var(--kf-border, color-mix(in srgb, currentColor 22%, transparent));
+  border-radius: var(--kf-radius, 8px);
+}
+.kf .kf-content {
+  box-sizing: border-box;
+  position: relative;
+  min-height: 8em;
+  padding: 12px 14px;
+  overflow: auto;
+  outline: none;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+}
+.kf .kf-content p:empty::before {
+  content: none;
+}
+.kf .kf-placeholder::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  opacity: 0.6;
+  pointer-events: none;
+}
+.kf .kf-dropcursor {
+  background: currentColor;
+}
+.kf .ProseMirror-gapcursor {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+}
+.kf .ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+.kf .ProseMirror-gapcursor::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: -2px;
+  width: 20px;
+  border-top: 1px solid currentColor;
+}
+.kf .ProseMirror-selectednode {
+  outline: 2px solid var(--kf-accent, var(--kf-auto-accent, currentColor));
+}

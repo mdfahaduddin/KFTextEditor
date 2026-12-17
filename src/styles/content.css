@@ -1,0 +1,22 @@
+/* Content: used by the editor, and on its own to show saved HTML inside an element with class "kf-content". */
+.kf-content {
+  overflow-wrap: break-word;
+  line-height: 1.6;
+}
+/* "plaintext" makes each block follow the direction of its own text. */
+.kf-content :is(p, h1, h2, h3, h4, h5, h6, li, pre) {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+.kf-content p {
+  margin: 0 0 0.75em;
+}
+.kf-content p:empty::before {
+  content: "\200b";
+}
+.kf-content > :first-child {
+  margin-top: 0;
+}
+.kf-content > :last-child {
+  margin-bottom: 0;
+}

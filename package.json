@@ -48,7 +48,7 @@
     "./content.css": "./dist/content.css"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node scripts/build-css.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "typecheck": "tsc -p .",
