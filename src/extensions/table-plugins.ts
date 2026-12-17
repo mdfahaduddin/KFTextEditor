@@ -1,5 +1,5 @@
 import { Fragment, type Node } from "prosemirror-model";
-import { EditorState, Plugin, type Transaction } from "prosemirror-state";
+import { EditorState, Plugin, TextSelection, type Transaction } from "prosemirror-state";
 import {
   CellSelection, TableMap, __clipCells, __insertCells, __pastedCells, columnResizing, columnResizingPluginKey,
   isInTable, mergeCells, selectionCell, tableEditing, updateColumnsOnResize,
@@ -74,16 +74,21 @@ function resetWidths(view: EditorView, cell: number): void {
   if (table) updateColumnsOnResize($cell.node(-1), table.querySelector("colgroup")!, table, defaultWidth);
 }
 
-/** Without this, a click on the border of a column, with no dragging, would already fix its width. */
+/** Without this, a click on the border of a column, with no dragging, would already fix its width and not place the cursor. */
 const ignoreBorderClicks = new Plugin({
   props: {
     handleDOMEvents: {
       mousedown(view, { clientX }) {
+        if (!view.editable) return false;
         const handle = columnResizingPluginKey.getState(view.state)?.activeHandle ?? -1;
         if (handle < 0) return false;
         const stop = (event: MouseEvent) => {
           if (Math.abs(event.clientX - clientX) > 2 || view.isDestroyed) return;
-          view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setDragging: null }));
+          const { tr } = view.state;
+          const place = view.posAtCoords({ left: event.clientX, top: event.clientY });
+          if (place) tr.setSelection(TextSelection.near(tr.doc.resolve(place.pos)));
+          view.dispatch(tr.setMeta(columnResizingPluginKey, { setDragging: null }));
+          view.focus();
           resetWidths(view, handle);
         };
         // Runs before the engine's own listener, which then finds no dragging to finish.

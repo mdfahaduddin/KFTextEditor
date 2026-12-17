@@ -101,6 +101,7 @@ const columnWidths = (table: HTMLTableElement): number[] =>
 
 /** How many missing cells one document can get. Without a limit, a few crooked rows could freeze the page. */
 const mostPadding = 20_000;
+const mostColumns = 2000;
 
 /**
  * Makes every row equally long and every merged cell fit, the way browsers show the table. Returns the number
@@ -130,8 +131,7 @@ function evenOut(table: HTMLTableElement, document: Document, allowed: number): 
     for (let at = 0; at < covered.length; at++) covered[at] ??= 0;
     ends.push(covered.flatMap((left, at) => (left ? [at] : [])));
     covered.forEach((left, at) => (covered[at] = Math.max(left - 1, 0)));
-    // Not more than the allowance for this row alone: stops long before the sum below gets expensive.
-    if (covered.length > allowed) return null;
+    if (covered.length > mostColumns) return null;
   }
   const width = covered.length;
   const padding = ends.reduce((sum, taken) => sum + width - taken.length, 0);

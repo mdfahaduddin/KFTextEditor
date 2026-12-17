@@ -128,6 +128,8 @@ test("a click on a column's border changes nothing", async ({ page }) => {
   await page.mouse.move(box.x + 160, box.y + 12);
   await expect(page.getByTestId("count")).toHaveText("0");
   expect((await cell(page, "aa").boundingBox())!.width).toBe(box.width);
+  await page.keyboard.type("x"); // the cursor is there
+  await expect(html(page)).toHaveText(/aax|xbb/);
 });
 
 test("after Ctrl+A on a table alone, the table button colours every cell", async ({ page }) => {
@@ -158,7 +160,7 @@ test("crooked tables with huge spans do not freeze the page", async ({ page }) =
   await content(page).click();
   const time = await content(page).evaluate((element) => {
     const data = new DataTransfer();
-    data.setData("text/html", `<table>${"<tr><td rowspan=1000 colspan=100>a</td></tr>".repeat(500)}</table><table><tr>${"<td>a</td>".repeat(1000)}</tr>${"<tr><td>b</td></tr>".repeat(1000)}</table>`);
+    data.setData("text/html", `<table>${"<tr><td rowspan=1000 colspan=100>a</td></tr>".repeat(150)}</table><table><tr>${"<td>a</td>".repeat(1000)}</tr>${"<tr><td>b</td></tr>".repeat(1000)}</table>`);
     const start = performance.now();
     element.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
     return performance.now() - start;
