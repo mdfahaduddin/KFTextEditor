@@ -1,4 +1,4 @@
-import { DOMParser as ModelParser, DOMSerializer, Fragment, type Node, type Schema } from "prosemirror-model";
+import { DOMParser as ModelParser, DOMSerializer, Fragment, Slice, type Node, type Schema } from "prosemirror-model";
 import { EditorState } from "prosemirror-state";
 import { fixTables } from "prosemirror-tables";
 import { tidy } from "./tidy";
@@ -62,6 +62,12 @@ function mapSpaces(node: Node, write: (length: number, atStart: boolean, atEnd: 
 }
 
 const readSpaces = (doc: Node) => mapSpaces(doc, (length) => " ".repeat(length));
+/** The same for pasted content. */
+export function readSpacesIn({ content, openStart, openEnd }: Slice): Slice {
+  const nodes: Node[] = [];
+  content.forEach((node) => nodes.push(readSpaces(node)));
+  return new Slice(Fragment.from(nodes), openStart, openEnd);
+}
 const writeSpaces = (doc: Node) =>
   mapSpaces(doc, (length, atStart, atEnd) =>
     Array.from({ length }, (_, i) =>

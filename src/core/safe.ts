@@ -2,7 +2,7 @@
 
 // Control characters, spaces and invisible characters, which browsers may ignore inside a scheme.
 const invisible = /[\u0000-\u0020\u007f-\u00a0\u200b-\u200f\u2028-\u2029\u2060\ufeff]/g;
-const cssKeywords = /^(inherit|initial|unset|revert|revert-layer|transparent|currentcolor|none)$/i;
+const cssKeywords = /^(inherit|initial|unset|revert|revert-layer|transparent|currentcolor|none|auto|windowtext)$/i;
 
 function safeUrl(url: string, schemes: string[]): string | null {
   const bare = url.replace(invisible, "");

@@ -14,6 +14,19 @@ function tidyImages(dom: ParentNode, document: Document): void {
   }
 }
 
+/** Google Docs and old editors write a nested list next to the item it belongs to, not inside it. */
+function tidyNestedLists(dom: ParentNode, document: Document): void {
+  for (const list of dom.querySelectorAll(":is(ul, ol) > :is(ul, ol)")) {
+    const before = list.previousElementSibling;
+    if (before?.matches("li")) before.append(list);
+    else {
+      const item = document.createElement("li");
+      list.before(item);
+      item.append(document.createElement("p"), list);
+    }
+  }
+}
+
 /** List items start with text. Without it, the list would end at an item that starts with something else. */
 function tidyListItems(dom: ParentNode, document: Document): void {
   for (const item of dom.querySelectorAll("li")) {
@@ -27,10 +40,29 @@ function tidyListItems(dom: ParentNode, document: Document): void {
   }
 }
 
-const pixels = (element: HTMLElement) => {
-  const width = element.style.width || element.getAttribute("width") || "";
-  return /^\d+(\.\d+)?(px)?$/.test(width) ? Math.round(parseFloat(width)) : 0;
-};
+const fontSizes = ["", "10px", "13px", "", "18px", "24px", "32px", "48px"];
+
+/** LibreOffice and old pages use `<font>`. One element can hold several of its attributes. */
+function tidyFonts(dom: ParentNode, document: Document): void {
+  for (const font of dom.querySelectorAll("font")) {
+    const span = document.createElement("span");
+    span.style.color = font.getAttribute("color") ?? "";
+    span.style.fontFamily = font.getAttribute("face") ?? "";
+    span.style.fontSize = fontSizes[Number(font.getAttribute("size"))] ?? "";
+    span.style.cssText += font.style.cssText;
+    span.append(...font.childNodes);
+    font.replaceWith(span);
+  }
+}
+
+const unitSizes: Record<string, number> = { px: 1, "": 1, pt: 4 / 3, pc: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4 };
+
+/** A length in whole pixels, or 0 if it depends on something else, like a percentage. */
+export function toPixels(length: string): number {
+  const [, number, unit] = /^(\d*\.?\d+)(px|pt|pc|in|cm|mm|)$/.exec(length.trim()) ?? [];
+  return number ? Math.round(Number(number) * unitSizes[unit]) : 0;
+}
+const pixels = (element: HTMLElement) => toPixels(element.style.width || element.getAttribute("width") || "");
 
 /** The width of each column, or 0, from the `<col>` elements or else the cells of the first row. */
 function columnWidths(table: HTMLTableElement): number[] {
@@ -117,7 +149,9 @@ function alignCell(cell: HTMLTableCellElement, document: Document): void {
 export function tidy(dom: Node): void {
   const root = dom as HTMLElement;
   const document = root.ownerDocument;
+  tidyFonts(root, document);
   tidyImages(root, document);
+  tidyNestedLists(root, document);
   tidyListItems(root, document);
   tidyTables(root, document);
 }

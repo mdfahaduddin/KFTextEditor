@@ -25,14 +25,6 @@ function valueMark(tag: string, property: string, check: Check, parseDOM: ParseR
   };
 }
 
-const attribute = (tag: string, name: string, check: Check): ParseRule => ({
-  tag,
-  getAttrs: (dom) => {
-    const value = check(dom.getAttribute(name) ?? "");
-    return value !== null && { value };
-  },
-});
-
 function setValue(type: MarkType, value: string | null): Command {
   return (state, dispatch) => {
     const { tr, selection } = state;
@@ -115,11 +107,11 @@ export function textStyle(): Extension {
   return {
     name: "textStyle",
     marks: {
-      textColor: valueMark("span", "color", safeColor, [attribute("font[color]", "color", safeColor)]),
+      textColor: valueMark("span", "color", safeColor),
       highlight: valueMark("mark", "background-color", safeColor, [
         { tag: "mark", getAttrs: (dom) => ({ value: safeColor(dom.style.backgroundColor) ?? "yellow" }) },
       ]),
-      fontFamily: valueMark("span", "font-family", safeFontFamily, [attribute("font[face]", "face", safeFontFamily)]),
+      fontFamily: valueMark("span", "font-family", safeFontFamily),
       fontSize: valueMark("span", "font-size", safeFontSize),
     },
     toolbar: [
