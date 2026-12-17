@@ -22,7 +22,10 @@ export interface KFEditorRef {
   run(name: string, args?: unknown): boolean;
 }
 
-/** `toolbar`, `labels`, `extensions` and `autoFocus` are read once, when the editor mounts. Other props can change. */
+/**
+ * `toolbar`, `labels`, `extensions`, `autoFocus` and whether there is an `onImageUpload` are read once, when the
+ * editor mounts. Other props can change.
+ */
 export const KFEditor = forwardRef<KFEditorRef, KFEditorProps>(function KFEditor(props, ref) {
   const value = props.value === null ? "" : props.value;
   const host = useRef<HTMLDivElement>(null);
@@ -50,6 +53,7 @@ export const KFEditor = forwardRef<KFEditorRef, KFEditorProps>(function KFEditor
         if (latest.current.value !== undefined) sync.current.sent(html);
         latest.current.onChange?.(html);
       },
+      onImageUpload: latest.current.onImageUpload && ((file) => latest.current.onImageUpload!(file)),
       onError: (error) => latest.current.onError?.(error),
     });
     editorRef.current = editor;

@@ -56,6 +56,14 @@ const writeSpaces = (doc: Node) =>
 /** Parses in an inert document, so scripts and event attributes never run. */
 export function parseHTML(html: string, schema: Schema): Node {
   const inert = new window.DOMParser().parseFromString(html, "text/html");
+  // Many editors save an image inside a paragraph. Here it is a block, and the paragraph would stay behind, empty.
+  for (const paragraph of inert.querySelectorAll("p")) {
+    if (!paragraph.querySelector("img") || paragraph.textContent!.trim()) continue;
+    const figure = inert.createElement("figure");
+    figure.style.textAlign = paragraph.style.textAlign;
+    figure.append(...paragraph.childNodes);
+    paragraph.replaceWith(figure);
+  }
   return readSpaces(modelParser(schema).parse(inert.body));
 }
 

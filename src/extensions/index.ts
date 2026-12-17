@@ -3,16 +3,20 @@ import { base } from "./base";
 import { blocks } from "./blocks";
 import { checklist } from "./checklist";
 import { history } from "./history";
+import { image } from "./image";
 import { indent } from "./indent";
 import { link } from "./link";
 import { lists } from "./lists";
 import { marks } from "./marks";
 import { textStyle } from "./text-style";
+import { video } from "./video";
 
 /**
  * Order matters: earlier extensions handle a key first, so lists come before blocks for Enter,
  * and earlier marks are written outside later ones, so links wrap formatting.
  */
 export function defaultExtensions(): Extension[] {
-  return [base(), history(), lists(), checklist(), blocks(), indent(), link(), marks(), textStyle()];
+  return [
+    base(), history(), lists(), checklist(), blocks(), indent(), link(), marks(), textStyle(), image(), video(),
+  ];
 }

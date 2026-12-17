@@ -2,9 +2,11 @@
 
 A free rich text editor for React and Next.js. MIT licensed: no paid tier, licence key, usage limit or tracking, in open or closed source products.
 
-> **Status: in development, not on npm yet.** Images, tables, video and clean-up of content pasted from Word are not ready.
+> **Status: in development, not on npm yet.** Tables and clean-up of content pasted from Word are not ready.
 
 - Text formatting, headings, lists, checklists, links, quotes and code blocks
+- Images: upload, paste, drop, resize, align and caption
+- YouTube and Vimeo videos
 - Follows your app's theme, light, dark or custom, with no setup
 - Menus work inside modal dialogs
 - Plain HTML in and out
@@ -43,11 +45,34 @@ In the Next.js Pages Router, import `kfeditor/styles.css` in `pages/_app.tsx`.
 | `theme` | `"auto"` (default), `"light"` or `"dark"` |
 | `labels` | Replaces interface text, for example `{ bold: "মোটা" }`. Keys: `defaultLabels`. |
 | `extensions` | Your own features |
-| `onError` | Recoverable errors |
+| `onImageUpload` | Stores an image file. See [Images](#images). |
+| `onError` | Failed uploads |
 
-`toolbar`, `labels`, `extensions` and `autoFocus` are read once. To change them later, give the component a new `key`.
+`toolbar`, `labels`, `extensions`, `autoFocus` and whether there is an `onImageUpload` are read once. To change them later, give the component a new `key`.
 
 A `ref` has `getHTML()`, `setHTML(html)`, `getText()`, `isEmpty()`, `focus()` and `run(command, args)`.
+
+### Images
+
+Give the editor a function that stores a file and returns its address:
+
+```tsx
+async function uploadImage(file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  const response = await fetch("/api/images", { method: "POST", body });
+  if (!response.ok) throw new Error("The image could not be uploaded.");
+  return response.json(); // { "url": "https://...", "alt": "optional" }
+}
+
+<KFEditor value={html} onChange={setHtml} onImageUpload={uploadImage} onError={(e) => alert(e.message)} />
+```
+
+People can then upload, paste and drop images. An unfinished upload is never part of the HTML, so wait for it before you save. On the server, check the size and type of every file. SVG files can contain scripts, so it is safest to refuse them.
+
+Without `onImageUpload`, images can only be added by web address. The editor never puts image data into the HTML, because that makes databases very large.
+
+Double-click an image to change its description, caption and width. Captions are plain text. Images are always on a line of their own.
 
 ### Keyboard
 
@@ -93,11 +118,21 @@ using Ganss.Xss;
 
 var sanitizer = new HtmlSanitizer();
 sanitizer.AllowedTags.Add("mark");
-sanitizer.AllowedAttributes.Add("class");
-sanitizer.AllowedAttributes.Add("data-checked");
+sanitizer.AllowedTags.Add("iframe");
+foreach (var name in new[] { "class", "data-checked", "loading", "allow", "allowfullscreen", "referrerpolicy" })
+    sanitizer.AllowedAttributes.Add(name);
 sanitizer.AllowedClasses.Add("kf-checklist");
 sanitizer.AllowedSchemes.Add("mailto");
 sanitizer.AllowedSchemes.Add("tel");
+// Only videos from YouTube and Vimeo.
+sanitizer.PostProcessNode += (_, e) =>
+{
+    if (e.Node is AngleSharp.Html.Dom.IHtmlInlineFrameElement frame
+        && !(Uri.TryCreate(frame.GetAttribute("src"), UriKind.Absolute, out var uri)
+            && uri.Scheme == "https"
+            && uri.Host is "www.youtube-nocookie.com" or "player.vimeo.com"))
+        frame.Remove();
+};
 
 string clean = sanitizer.Sanitize(html);
 ```
@@ -110,14 +145,17 @@ import sanitizeHtml from "sanitize-html";
 const color = [/^#[0-9a-f]{3,8}$/i, /^[a-z]+$/i, /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\([\d\s.,%/a-z-]+\)$/i];
 
 const clean = sanitizeHtml(html, {
-  allowedTags: [...sanitizeHtml.defaults.allowedTags, "s", "u", "mark", "sub", "sup"],
+  allowedTags: [...sanitizeHtml.defaults.allowedTags, "s", "u", "mark", "sub", "sup", "img", "iframe"],
   allowedAttributes: {
     "*": ["style", "dir"],
     a: ["href", "target", "rel"],
     ol: ["start"],
     ul: ["class"],
     li: ["data-checked"],
+    img: ["src", "alt", "width"],
+    iframe: ["src", "width", "height", "title", "loading", "allow", "allowfullscreen", "referrerpolicy"],
   },
+  allowedIframeHostnames: ["www.youtube-nocookie.com", "player.vimeo.com"],
   allowedClasses: { ul: ["kf-checklist"] },
   allowedSchemes: ["http", "https", "mailto", "tel"],
   allowedStyles: {
@@ -136,7 +174,7 @@ const clean = sanitizeHtml(html, {
 
 ## Moving existing content
 
-Loading HTML keeps what the editor supports and drops the rest. Text is kept, but unknown tags, classes and styles are removed, and for now so are images and tables. Keep a copy of old content before saving over it.
+Loading HTML keeps what the editor supports and drops the rest. Text is kept, but unknown tags, classes and styles are removed, and for now so are tables. Images stored inside the HTML (`data:` addresses) and links around images are also removed. Keep a copy of old content before saving over it.
 
 ## Develop
 

@@ -96,6 +96,24 @@ const options: Partial<KFEditorProps> = {
   labels: bold ? { bold } : undefined,
 };
 
+const picture = (color: string) => `/picture.svg?${color}`;
+
+/** "ok" answers after a moment, "fail" refuses. The address carries the file name. */
+const upload: KFEditorProps["onImageUpload"] = (file) =>
+  new Promise((resolve, reject) =>
+    setTimeout(() => (params.get("upload") === "fail" ? reject(new Error("refused")) : resolve({ url: picture(file.name) })), 400));
+
+function MediaCase() {
+  const [error, setError] = useState("");
+  return (
+    <>
+      <Controlled onImageUpload={params.has("upload") ? upload : undefined} onError={(e) => setError(e.message)}
+        readOnly={params.has("readonly")} delay={params.has("slow") ? 200 : 0} />
+      <output data-testid="error">{error}</output>
+    </>
+  );
+}
+
 function FormCase() {
   const [submits, setSubmits] = useState(0);
   const [changes, setChanges] = useState(0);
@@ -171,6 +189,7 @@ const cases: Record<string, () => ReactNode> = {
   ),
   theme: () => <ThemeCase />,
   toolbar: () => <Controlled {...options} />,
+  media: () => <MediaCase />,
   form: () => <FormCase />,
   modal: () => <ModalCase />,
   radix: () => <RadixCase />,

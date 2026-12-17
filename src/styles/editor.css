@@ -264,3 +264,68 @@
 .kf .kf-error:empty {
   display: none;
 }
+.kf .kf-image {
+  display: inline-block;
+  position: relative;
+  max-width: 100%;
+}
+/* An image that cannot load still needs a place to click. */
+.kf .kf-image img {
+  min-width: 24px;
+  min-height: 24px;
+}
+/* The outline shows what is selected. The browser would also colour the space around it. */
+.kf .ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+.kf .ProseMirror-hideselection {
+  caret-color: transparent;
+}
+/* A figure is as wide as the text, so what is in it gets the outline. */
+.kf figure.ProseMirror-selectednode {
+  outline: none;
+}
+.kf figure.ProseMirror-selectednode > :is(.kf-image, iframe) {
+  outline: 2px solid var(--kf-accent, var(--kf-auto-accent));
+  outline-offset: 2px;
+}
+.kf .kf-resize {
+  display: none;
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 36px;
+  margin-top: -18px;
+  box-sizing: border-box;
+  background: var(--kf-accent, var(--kf-auto-accent));
+  border: 2px solid var(--kf-surface, var(--kf-auto-surface));
+  border-radius: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.kf .kf-resize[data-side="left"] {
+  left: -6px;
+}
+.kf .kf-resize[data-side="right"] {
+  right: -6px;
+}
+.kf [aria-readonly="false"] .ProseMirror-selectednode .kf-resize {
+  display: block;
+}
+/* While editing, a click selects the video. When read-only, it plays. */
+.kf [aria-readonly="false"] iframe {
+  pointer-events: none;
+}
+.kf .kf-uploading {
+  display: block;
+  width: fit-content;
+  margin: 4px 0;
+  padding: 10px 14px;
+  border: 1px dashed currentColor;
+  border-radius: 6px;
+  font-size: 14px;
+  opacity: 0.75;
+}
+.kf .kf-dialog input[hidden] {
+  display: none;
+}

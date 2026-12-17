@@ -44,6 +44,7 @@ export function App() {
     [ref.current?.getHTML(), ref.current?.getText(), ref.current?.isEmpty(), ref.current?.run("toggleBold")];
   return (
     <KFEditor ref={ref} value="" defaultValue="" onChange={(html: string) => html + read()} onError={(e: Error) => e}
+      onImageUpload={async (file: File) => ({ url: "/" + file.name, alt: "" })}
       toolbar={["bold", "|", "x"]} extensions={[extension]} placeholder="a" readOnly autoFocus minHeight={1}
       maxHeight="50vh" theme="auto" labels={{ bold: "B" }} className="c" />
   );

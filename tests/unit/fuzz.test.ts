@@ -9,7 +9,7 @@ function random(seed: number) {
   };
 }
 const words = [" ", "  ", "a", "b c", "\xa0", "<br>", "<strong> x</strong>", "<em>y </em>", '<a href="/l">z </a>', '<mark style="background-color: pink">m</mark>'];
-const commands = ["toggleBulletList", "toggleOrderedList", "toggleChecklist", "toggleBlockquote", "toggleCodeBlock", "toggleBold", "toggleCode", "indent", "outdent", "setParagraph", "insertHorizontalRule", "clearFormatting"];
+const commands = ["toggleBulletList", "toggleOrderedList", "toggleChecklist", "toggleBlockquote", "toggleCodeBlock", "toggleBold", "toggleCode", "indent", "outdent", "setParagraph", "insertHorizontalRule", "clearFormatting", "setImage"];
 
 test("random documents survive saving, commands and replacement", () => {
   const { editor } = make();
@@ -20,7 +20,8 @@ test("random documents survive saving, commands and replacement", () => {
     const next = random(seed);
     const inline = () => Array.from({ length: next(5) }, () => words[next(words.length)]).join("");
     const block = () => [`<p>${inline()}</p>`, `<h2>${inline()}</h2>`, `<ul><li><p>${inline()}</p></li><li><p>q</p></li></ul>`,
-      `<pre><code>l 1\n  l2</code></pre>`, `<blockquote><p>${inline()}</p></blockquote>`, "<hr>"][next(6)];
+      `<pre><code>l 1\n  l2</code></pre>`, `<blockquote><p>${inline()}</p></blockquote>`, "<hr>",
+      `<figure><img src="/a.png" alt="" width="50%"><figcaption>c</figcaption></figure>`][next(7)];
     const html = () => Array.from({ length: 1 + next(4) }, block).join("");
 
     editor.setHTML(html()); // replaces the last document while a selection is somewhere in it
@@ -31,8 +32,9 @@ test("random documents survive saving, commands and replacement", () => {
       else editor.view.dispatch(state.tr.setSelection(TextSelection.between(state.doc.resolve(next(size + 1)), state.doc.resolve(next(size + 1)))));
       const text = editor.getText().replace(/\s/g, "");
       const command = commands[next(commands.length)];
-      const can = editor.can(command);
-      expect(editor.run(command), `seed ${seed}: can(${command})`).toBe(can);
+      const args = command === "setImage" ? { src: "/new.png" } : undefined;
+      const can = editor.can(command, args);
+      expect(editor.run(command, args), `seed ${seed}: can(${command})`).toBe(can);
       editor.view.state.doc.check();
       if (command !== "insertHorizontalRule") expect(editor.getText().replace(/\s/g, ""), `seed ${seed}: ${command}`).toBe(text);
       const saved = editor.getHTML();

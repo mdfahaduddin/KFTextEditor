@@ -8,6 +8,7 @@ import { liftTarget } from "prosemirror-transform";
 import { alignments, blockAttrs, lineHeights } from "../core/block-attrs";
 import type { Editor } from "../core/editor";
 import type { Extension, ExtensionCommand } from "../core/extension";
+import { textAfter } from "../core/insert";
 import { icons } from "../ui/icons.generated";
 import { listPicker, type ListItem } from "../ui/pickers";
 import { commandItem, type ToolbarItem } from "../ui/toolbar";
@@ -26,7 +27,7 @@ function changeType(type: NodeType, attrs: Attrs | null = null): Command {
   };
 }
 
-/** Sets one shared setting on every selected paragraph and heading. */
+/** Sets one shared setting on every selected block that has it. */
 export function updateBlocks(name: string, next: (current: unknown) => unknown): Command {
   return (state, dispatch) => {
     const { tr, selection } = state;
@@ -35,7 +36,7 @@ export function updateBlocks(name: string, next: (current: unknown) => unknown):
       state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
         // Without `dispatch` one block is enough. The toolbar asks after every change, also in long documents.
         if (found && !dispatch) return false;
-        if (!node.isTextblock || !(name in node.attrs)) return;
+        if (!(name in node.attrs)) return;
         const value = next(node.attrs[name]);
         if (value === undefined) return;
         found = true;
@@ -67,14 +68,8 @@ function toggleBlockquote(type: NodeType): Command {
 function addRule(tr: Transaction, schema: Schema): Transaction {
   const rule = schema.nodes.horizontal_rule.create();
   tr.replaceSelectionWith(rule);
-  let after = -1;
-  tr.doc.descendants((node, pos) => {
-    if (node === rule) after = pos + node.nodeSize;
-    return after < 0;
-  });
-  if (after < 0) return tr;
-  if (!tr.doc.resolve(after).nodeAfter?.isTextblock) tr.insert(after, schema.nodes.paragraph.create());
-  return tr.setSelection(TextSelection.create(tr.doc, after + 1)).scrollIntoView();
+  const after = textAfter(tr, rule);
+  return after < 0 ? tr : tr.setSelection(TextSelection.create(tr.doc, after + 1)).scrollIntoView();
 }
 
 const levels = [1, 2, 3, 4, 5, 6];

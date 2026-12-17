@@ -136,3 +136,28 @@
   color: var(--kf-accent, var(--kf-auto-accent, revert));
   text-decoration: underline;
 }
+.kf-content figure {
+  margin: 0 0 0.75em;
+  padding: 0;
+}
+/* Resets make images blocks, which would switch off their alignment. */
+.kf-content figure img {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
+.kf-content figcaption {
+  margin-top: 0.4em;
+  font-size: 0.9em;
+  opacity: 0.8;
+}
+.kf-content figure iframe {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 0;
+}

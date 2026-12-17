@@ -16,6 +16,9 @@ import { blend, ensureContrast, isDark, parseColor, toCSS, type RGB } from "./co
 import { combineExtensions, type Extension, type ExtensionCommand } from "./extension";
 import { isEmptyDocument, modelParser, parseHTML, serializeHTML } from "./html";
 import { textSelection } from "./selection";
+import {
+  currentUploads, uploadImages, uploadsKey, uploadsPlugin, type ImageUpload, type UploadOptions,
+} from "./uploads";
 import { measureBackground, watchTheme, type Theme } from "./theme";
 
 export interface EditorOptions {
@@ -39,6 +42,9 @@ export interface EditorOptions {
   theme?: Theme;
   /** Called after user changes and `run()`, never on mount or from `setHTML()`. */
   onChange?(html: string): void;
+  /** Stores an image file and returns its address. Without it, images can only be added by URL. */
+  onImageUpload?: ImageUpload;
+  /** Failed uploads. */
   onError?(error: Error): void;
 }
 
@@ -68,6 +74,7 @@ export class Editor {
   private currentText: RGB = [0, 0, 0];
   private readonly toolbar: Toolbar | null = null;
   private closeLinkPopup: (() => void) | null = null;
+  private readonly uploads: UploadOptions;
   private placeholder: string;
   private readOnly: boolean;
 
@@ -77,7 +84,13 @@ export class Editor {
     this.commands = combined.commands;
     this.placeholder = options.placeholder ?? "";
     this.readOnly = options.readOnly ?? false;
+    this.uploads = {
+      upload: options.onImageUpload,
+      onError: options.onError,
+      label: this.label("imageUploading"),
+    };
     this.plugins = [
+      uploadsPlugin(this.uploads),
       ...combined.plugins,
       keymap({
         "Mod-k": () => this.openLinkDialog(),
@@ -108,6 +121,8 @@ export class Editor {
           "aria-readonly": String(this.readOnly),
         }),
         clipboardParser: modelParser(this.schema),
+        handleDoubleClickOn: (_view, _pos, node) =>
+          (node.type.name === "image" || node.type.name === "video") && !!this.toolbar?.open(node.type.name),
         dispatchTransaction: (tr) => this.dispatch(tr),
       },
     );
@@ -140,19 +155,35 @@ export class Editor {
     const { doc, selection } = this.view.state;
     let state = this.createState(html);
     const start = state.doc.content.findDiffStart(doc.content);
-    if (this.view.hasFocus()) {
-      // Someone is typing here, so keep the cursor at the same text.
+    const uploads = currentUploads(this.view.state);
+    const focused = this.view.hasFocus();
+    if (focused || uploads.length) {
+      const { size } = state.doc.content;
       const end = start === null ? null : doc.content.findDiffEnd(state.doc.content);
-      const shift = state.doc.content.size - doc.content.size;
+      const shift = size - doc.content.size;
+      /** The place in the new document for a place in the old one. */
       const move = (pos: number) => {
-        if (start === null || pos <= start) return pos;
-        return pos >= end!.a ? Math.max(pos + shift, start) : Math.min(pos, Math.max(end!.b, start));
+        if (start === null || pos <= start) return Math.min(pos, size);
+        return Math.min(pos >= end!.a ? Math.max(pos + shift, start) : Math.min(pos, Math.max(end!.b, start)), size);
       };
-      const at = (pos: number) => state.doc.resolve(Math.min(move(pos), state.doc.content.size));
-      state = state.apply(state.tr.setSelection(TextSelection.between(at(selection.anchor), at(selection.head))));
+      const tr = state.tr.setMeta(uploadsKey, uploads.map((upload) => ({ ...upload, pos: move(upload.pos) })));
+      const at = (pos: number) => state.doc.resolve(move(pos));
+      // Someone is typing here, so keep the cursor at the same text.
+      if (focused) tr.setSelection(TextSelection.between(at(selection.anchor), at(selection.head)));
+      state = state.apply(tr);
     }
     this.view.updateState(state);
     this.notify();
+  }
+
+  /** Whether image files can be added. */
+  get canUpload(): boolean {
+    return !!this.uploads.upload;
+  }
+
+  /** Uploads image files and inserts them after the selection. False if there are none or uploads are off. */
+  uploadImages(files: Iterable<File>): boolean {
+    return uploadImages(this.view, files, this.view.state.selection.to, this.uploads);
   }
 
   getText(): string {
@@ -192,12 +223,12 @@ export class Editor {
 
   /** "paragraph", "heading1" to "heading6", "code_block", or null for a mixed selection. */
   blockType(): string | null {
-    return same(this.selectedBlocks().map((n) => n.type.name + (n.type.name === "heading" ? n.attrs.level : "")));
+    return same(this.selectedBlocks((n) => n.isTextblock).map((n) => n.type.name + (n.type.name === "heading" ? n.attrs.level : "")));
   }
 
   /** A setting such as "align" if it is the same for all selected blocks, otherwise null. */
   blockValue(name: string): unknown {
-    return same(this.selectedBlocks().map((n) => n.attrs[name] ?? null));
+    return same(this.selectedBlocks((n) => name in n.attrs).map((n) => n.attrs[name]));
   }
 
   /** Whether the selection starts inside a node such as "blockquote" or "bullet_list". */
@@ -280,12 +311,12 @@ export class Editor {
     this.root.remove();
   }
 
-  private selectedBlocks(): Node[] {
+  private selectedBlocks(filter: (node: Node) => boolean): Node[] {
     const { doc, selection } = this.view.state;
     const found: Node[] = [];
     for (const { $from, $to } of selection.ranges)
       doc.nodesBetween($from.pos, $to.pos, (node) => {
-        if (node.isTextblock) found.push(node);
+        if (filter(node)) found.push(node);
       });
     return found;
   }

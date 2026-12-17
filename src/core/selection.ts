@@ -1,4 +1,7 @@
-import { AllSelection, TextSelection, type Command, type EditorState, type Selection } from "prosemirror-state";
+import type { Node } from "prosemirror-model";
+import {
+  AllSelection, NodeSelection, TextSelection, type Command, type EditorState, type Selection,
+} from "prosemirror-state";
 
 /** The selection, but Ctrl+A, which selects the document itself, becomes a selection of all its text. */
 export function textSelection({ selection, doc }: EditorState): Selection {
@@ -14,3 +17,8 @@ export const onText =
     const same = selection === state.selection;
     return command(same ? state : state.apply(state.tr.setSelection(selection)), dispatch, view);
   };
+
+/** The selected node, if it is of this type. */
+export function selectedNode({ selection }: EditorState, type: string): Node | null {
+  return selection instanceof NodeSelection && selection.node.type.name === type ? selection.node : null;
+}
