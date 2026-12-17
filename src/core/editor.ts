@@ -2,7 +2,7 @@ import { baseKeymap } from "prosemirror-commands";
 import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
 import { keymap } from "prosemirror-keymap";
-import type { Schema } from "prosemirror-model";
+import type { Mark, Schema } from "prosemirror-model";
 import { EditorState, type Plugin, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { defaultExtensions } from "../extensions";
@@ -130,6 +130,17 @@ export class Editor {
     return !this.readOnly && command(this.view.state);
   }
 
+  /** Whether all selected text has a mark, or the next typed text will have it. */
+  isActive(mark: string): boolean {
+    return this.selectedMarks(mark).every(Boolean);
+  }
+
+  /** The value of a mark such as "fontSize" if it is the same for all selected text, otherwise null. */
+  markValue(mark: string): string | null {
+    const values = new Set(this.selectedMarks(mark).map((m) => (m ? String(m.attrs.value) : null)));
+    return values.size === 1 ? [...values][0] : null;
+  }
+
   setReadOnly(value: boolean): void {
     this.readOnly = value;
     this.refresh();
@@ -174,6 +185,20 @@ export class Editor {
     this.themeListeners.clear();
     this.view.destroy();
     this.root.remove();
+  }
+
+  /** The mark, or undefined, for each selected piece of text. Never empty. */
+  private selectedMarks(name: string): (Mark | undefined)[] {
+    const type = this.schema.marks[name];
+    if (!type) throw new Error(`Unknown mark "${name}"`);
+    const { doc, selection, storedMarks } = this.view.state;
+    const found: (Mark | undefined)[] = [];
+    if (!selection.empty)
+      for (const { $from, $to } of selection.ranges)
+        doc.nodesBetween($from.pos, $to.pos, (node) => {
+          if (node.isText) found.push(type.isInSet(node.marks));
+        });
+    return found.length ? found : [type.isInSet(storedMarks ?? selection.$from.marks())];
   }
 
   private updateTheme(): void {
