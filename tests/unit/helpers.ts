@@ -1,4 +1,4 @@
-import { TextSelection } from "prosemirror-state";
+import { AllSelection, TextSelection } from "prosemirror-state";
 import { Editor, type EditorOptions } from "../../src/core/editor";
 
 export function make(options: Partial<EditorOptions> = {}) {
@@ -40,3 +40,7 @@ export function typeKeys(editor: Editor, text: string) {
       editor.view.dispatch(deflt());
   }
 }
+
+/** What Ctrl+A does: an AllSelection, not a TextSelection. */
+export const ctrlA = (editor: Editor) =>
+  editor.view.dispatch(editor.view.state.tr.setSelection(new AllSelection(editor.view.state.doc)));

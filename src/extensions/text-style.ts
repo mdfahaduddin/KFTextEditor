@@ -25,11 +25,11 @@ function valueMark(tag: string, property: string, check: Check, parseDOM: ParseR
   };
 }
 
-const attribute = (tag: string, name: string, check: Check, fallback?: string): ParseRule => ({
+const attribute = (tag: string, name: string, check: Check): ParseRule => ({
   tag,
   getAttrs: (dom) => {
-    const value = check(dom.getAttribute(name) ?? "") ?? fallback;
-    return value !== undefined && { value };
+    const value = check(dom.getAttribute(name) ?? "");
+    return value !== null && { value };
   },
 });
 
@@ -44,6 +44,7 @@ function setValue(type: MarkType, value: string | null): Command {
       return found;
     });
     if (!applies) return false;
+    if (!dispatch) return true;
     if (selection.empty) {
       if (value === null) tr.removeStoredMark(type);
       else tr.addStoredMark(type.create({ value }));
@@ -53,7 +54,7 @@ function setValue(type: MarkType, value: string | null): Command {
         else tr.addMark($from.pos, $to.pos, type.create({ value }));
       }
     }
-    dispatch?.(tr.scrollIntoView());
+    dispatch(tr.scrollIntoView());
     return true;
   };
 }
@@ -115,7 +116,9 @@ export function textStyle(): Extension {
     name: "textStyle",
     marks: {
       textColor: valueMark("span", "color", safeColor, [attribute("font[color]", "color", safeColor)]),
-      highlight: valueMark("mark", "background-color", safeColor, [attribute("mark", "", () => null, "yellow")]),
+      highlight: valueMark("mark", "background-color", safeColor, [
+        { tag: "mark", getAttrs: (dom) => ({ value: safeColor(dom.style.backgroundColor) ?? "yellow" }) },
+      ]),
       fontFamily: valueMark("span", "font-family", safeFontFamily, [attribute("font[face]", "face", safeFontFamily)]),
       fontSize: valueMark("span", "font-size", safeFontSize),
     },

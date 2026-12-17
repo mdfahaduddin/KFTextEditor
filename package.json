@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "description": "Free, full-featured rich text editor for React and Next.js. MIT licensed, with no paid tier.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mdfahaduddin/KFTextEditor.git"
+  },
   "type": "module",
   "keywords": [
     "editor",
@@ -48,6 +52,7 @@
     "./content.css": "./dist/content.css"
   },
   "scripts": {
+    "prepublishOnly": "npm run build",
     "build": "tsup && node scripts/build-css.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",

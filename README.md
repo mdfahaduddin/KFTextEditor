@@ -107,7 +107,7 @@ string clean = sanitizer.Sanitize(html);
 ```js
 import sanitizeHtml from "sanitize-html";
 
-const color = [/^#[0-9a-f]{3,8}$/i, /^[a-z]+$/i, /^(rgb|hsl)a?\([\d\s.,%/]+\)$/i];
+const color = [/^#[0-9a-f]{3,8}$/i, /^[a-z]+$/i, /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\([\d\s.,%/a-z-]+\)$/i];
 
 const clean = sanitizeHtml(html, {
   allowedTags: [...sanitizeHtml.defaults.allowedTags, "s", "u", "mark", "sub", "sup"],

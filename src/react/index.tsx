@@ -2,12 +2,12 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { Editor, type EditorOptions } from "../core/editor";
-import { parseHTML } from "../core/html";
+import { parseHTML, serializeHTML } from "../core/html";
 import { ValueSync } from "./value-sync";
 
 export interface KFEditorProps extends Omit<EditorOptions, "element" | "content"> {
-  /** HTML, controlled. Pass back what `onChange` gives you. */
-  value?: string;
+  /** HTML, controlled. Pass back what `onChange` gives you. Null is an empty document. */
+  value?: string | null;
   /** Starting HTML, uncontrolled. */
   defaultValue?: string;
   className?: string;
@@ -24,6 +24,7 @@ export interface KFEditorRef {
 
 /** `toolbar`, `labels`, `extensions` and `autoFocus` are read once, when the editor mounts. Other props can change. */
 export const KFEditor = forwardRef<KFEditorRef, KFEditorProps>(function KFEditor(props, ref) {
+  const value = props.value === null ? "" : props.value;
   const host = useRef<HTMLDivElement>(null);
   const editorRef = useRef<Editor | null>(null);
   const latest = useRef(props);
@@ -36,7 +37,7 @@ export const KFEditor = forwardRef<KFEditorRef, KFEditorProps>(function KFEditor
   });
 
   useEffect(() => {
-    const { value, defaultValue, className: _, ...options } = latest.current;
+    const { value: _value, defaultValue, className: _, ...options } = latest.current;
     sync.current = new ValueSync();
     waiting.current = null;
     const editor = new Editor({
@@ -58,13 +59,14 @@ export const KFEditor = forwardRef<KFEditorRef, KFEditorProps>(function KFEditor
     };
   }, []);
 
-  const { value, readOnly = false, placeholder = "", minHeight, maxHeight, theme = "auto" } = props;
+  const { readOnly = false, placeholder = "", minHeight, maxHeight, theme = "auto" } = props;
 
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor || value === undefined) return;
-    if (!sync.current.shouldReplace(value) && waiting.current === null) return;
-    if (parseHTML(value, editor.schema).eq(editor.view.state.doc)) {
+    const normalise = (html: string) => serializeHTML(parseHTML(html, editor.schema));
+    if (!sync.current.shouldReplace(value, normalise) && waiting.current === null) return;
+    if (normalise(value) === editor.getHTML()) {
       waiting.current = null;
       return;
     }

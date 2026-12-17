@@ -91,7 +91,7 @@ test("undo brings back a typing shortcut", () => {
   const { editor } = make();
   typeKeys(editor, "## ");
   editor.run("undo");
-  expect(editor.getHTML()).toBe("<p>## </p>");
+  expect(editor.getHTML()).toBe("<p>##&nbsp;</p>");
 });
 test("Enter keeps the paragraph settings, and leaves a heading", () => {
   const press = (content: string) => {

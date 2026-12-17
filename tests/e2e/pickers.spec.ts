@@ -110,3 +110,22 @@ test("an unsafe URL shows an error and keeps the dialog open", async ({ page }) 
   await expect(page.getByLabel("URL")).toBeFocused();
   await expectHTML(page, "<p>one two</p>");
 });
+
+test("linking text with a line break keeps the break and formatting", async ({ page }) => {
+  await open(page, "toolbar", "<p>one<br><strong>two</strong></p>");
+  await content(page).click();
+  await page.waitForTimeout(300);
+  await page.keyboard.press("ControlOrMeta+a");
+  await button(page, "Link").click();
+  await page.getByLabel("URL").fill("https://a.b");
+  await page.keyboard.press("Enter");
+  await expectHTML(page, '<p><a href="https://a.b">one<br><strong>two</strong></a></p>');
+});
+
+test("Escape that cancels an input method keeps the link dialog open", async ({ page }) => {
+  await open(page, "toolbar", "<p>a</p>");
+  await button(page, "Link").click();
+  await page.getByLabel("URL").evaluate((e) =>
+    e.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, isComposing: true })));
+  await expect(page.locator(".kf-popup")).toBeVisible();
+});

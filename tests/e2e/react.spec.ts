@@ -57,3 +57,25 @@ test("external value during composition waits for it to end", async ({ page, bro
   await cdp.send("Input.insertText", { text: "বাংলা" });
   await expect(content(page)).toHaveText("external");
 });
+
+for (const name of ["normalised", "normalised-late", "debounced"])
+  test(`${name}: spaces, a typo and Backspace in the middle lose nothing`, async ({ page }) => {
+    await open(page, name, "<p>ad</p>");
+    await content(page).click();
+    await page.waitForTimeout(300);
+    await page.keyboard.press("Home");
+    await page.waitForTimeout(50);
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(50);
+    await page.keyboard.type("helo", { delay: 40 });
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("lo big  world ", { delay: 40 });
+    await page.waitForTimeout(700);
+    expect(await content(page).evaluate((e) => e.textContent)).toBe("ahello big  world d");
+  });
+
+test("null value is an empty document", async ({ page }) => {
+  await open(page, "null");
+  await expect(page.locator(".kf-placeholder")).toHaveCount(1);
+  await expect(content(page)).toHaveText("");
+});

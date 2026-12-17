@@ -1,17 +1,20 @@
 import { wrappingInputRule } from "prosemirror-inputrules";
-import type { Node, NodeType } from "prosemirror-model";
+import { Fragment, type Node, type NodeType } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from "prosemirror-schema-list";
 import { TextSelection, type Command, type EditorState } from "prosemirror-state";
+import { textSelection } from "../core/selection";
 import { commandItem } from "../ui/toolbar";
 import type { Extension } from "../core/extension";
 
+const isList = (node: Node) => !!node.firstChild && isItem(node.firstChild);
 const isItem = (node: Node) => node.type.name === "list_item" || node.type.name === "check_item";
 
 /** The innermost list around the selection, with its position. */
-export function currentList({ selection: { $from, $to } }: EditorState): { list: Node; pos: number } | null {
+export function currentList(state: EditorState): { list: Node; pos: number } | null {
+  const { $from, $to } = textSelection(state);
   for (let depth = $from.sharedDepth($to.pos); depth > 0; depth--) {
     const list = $from.node(depth);
-    if (list.firstChild && isItem(list.firstChild)) return { list, pos: $from.before(depth) };
+    if (isList(list)) return { list, pos: $from.before(depth) };
   }
   return null;
 }
@@ -24,20 +27,66 @@ export function onItem(make: (itemType: NodeType) => Command): Command {
   };
 }
 
+/**
+ * Makes one list from the selected paragraphs and lists. Other blocks, such as code, stay as they are between lists.
+ * If everything is already in such lists, takes the content out of them.
+ */
+function listFromBlocks(listType: NodeType, itemType: NodeType): Command {
+  return (state, dispatch) => {
+    const range = state.selection.$from.blockRange(state.selection.$to);
+    if (!range) return false;
+    const { parent, startIndex, endIndex, start } = range;
+    const blocks = parent.content.content.slice(startIndex, endIndex);
+    const fits = (node: Node) => isList(node) || itemType.contentMatch.matchType(node.type) !== null;
+    if (!blocks.some(fits) || !parent.canReplaceWith(startIndex, endIndex, listType)) return false;
+    if (!dispatch) return true;
+
+    const unwrap = blocks.every((node) => !fits(node) || node.type === listType);
+    const result: Node[] = [];
+    let items: Node[] = [];
+    const endList = () => {
+      if (items.length) result.push(listType.create(null, items));
+      items = [];
+    };
+    for (const block of blocks) {
+      if (!fits(block)) {
+        endList();
+        result.push(block);
+      } else if (unwrap) block.forEach((item) => result.push(...item.content.content));
+      else if (isList(block))
+        block.forEach((item) => items.push(item.type === itemType ? item : itemType.create(null, item.content)));
+      else items.push(itemType.create(null, block));
+    }
+    endList();
+    const content = Fragment.from(result);
+    const tr = state.tr.replaceWith(start, range.end, content);
+    const end = tr.doc.resolve(start + content.size);
+    dispatch(tr.setSelection(TextSelection.between(tr.doc.resolve(start), end)).scrollIntoView());
+    return true;
+  };
+}
+
 /** Turns a list on or off, or changes the type of the list around the selection. */
 export function toggleList(listType: NodeType, itemType: NodeType): Command {
   return (state, dispatch, view) => {
     const found = currentList(state);
-    if (!found) return wrapInList(listType)(state, dispatch, view);
+    if (!found) {
+      const { $from, $to } = state.selection;
+      const range = $from.blockRange($to);
+      const hasList = range && range.parent.content.content.slice(range.startIndex, range.endIndex).some(isList);
+      const wrap = wrapInList(listType);
+      return (!hasList && wrap(state) ? wrap : listFromBlocks(listType, itemType))(state, dispatch, view);
+    }
     const { list, pos } = found;
     if (list.type === listType) return liftListItem(itemType)(state, dispatch, view);
+    if (!dispatch) return true;
 
     const items: Node[] = [];
     list.forEach((item) => items.push(itemType.create(null, item.content)));
     const { anchor, head } = state.selection;
     const tr = state.tr.replaceWith(pos, pos + list.nodeSize, listType.create(null, items));
     // The new list has the same size, so positions inside it still hold.
-    dispatch?.(tr.setSelection(TextSelection.create(tr.doc, anchor, head)).scrollIntoView());
+    dispatch(tr.setSelection(TextSelection.create(tr.doc, anchor, head)).scrollIntoView());
     return true;
   };
 }

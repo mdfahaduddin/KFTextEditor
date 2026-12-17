@@ -51,7 +51,8 @@ export function openPopup(options: {
   };
   // On window and in the capture phase, so a dialog around the editor does not see this Escape.
   const onKey = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
+    // While an input method is composing, Escape cancels that word.
+    if (event.key !== "Escape" || event.isComposing) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     close();

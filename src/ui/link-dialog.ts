@@ -1,5 +1,6 @@
 import type { Editor } from "../core/editor";
 import { safeLinkUrl } from "../core/safe";
+import { textSelection } from "../core/selection";
 import { getLink } from "../extensions/link";
 import { el } from "./dom";
 
@@ -13,7 +14,7 @@ let count = 0;
 
 export function linkDialog(editor: Editor, close: () => void): HTMLElement {
   const { state } = editor.view;
-  const { from, to, empty, $from, $to } = state.selection;
+  const { from, to, empty, $from, $to } = textSelection(state);
   const link = getLink(state);
   const oneBlock = $from.sameParent($to);
 
@@ -24,6 +25,8 @@ export function linkDialog(editor: Editor, close: () => void): HTMLElement {
   url.value = link?.href ?? "";
   const text = el("input", { type: "text", autocomplete: "off" });
   text.value = link && empty ? link.text : state.doc.textBetween(from, to);
+  // The field drops line breaks, so only text the user changed replaces the selection.
+  const shown = text.value;
   const newTab = el("input", { type: "checkbox" });
   newTab.checked = !!link?.newTab;
   const error = el("div", { class: "kf-error", id: errorId, role: "alert" });
@@ -43,7 +46,7 @@ export function linkDialog(editor: Editor, close: () => void): HTMLElement {
       url.focus();
       return;
     }
-    finish("setLink", { href, newTab: newTab.checked, ...(oneBlock && { text: text.value }) });
+    finish("setLink", { href, newTab: newTab.checked, ...(text.value !== shown && { text: text.value }) });
   };
   save.addEventListener("click", submit);
   remove.addEventListener("click", () => finish("removeLink"));

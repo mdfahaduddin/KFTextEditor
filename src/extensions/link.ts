@@ -2,6 +2,7 @@ import type { Mark, Node } from "prosemirror-model";
 import { Plugin, type Command, type EditorState } from "prosemirror-state";
 import type { Extension, ExtensionCommand } from "../core/extension";
 import { safeLinkUrl } from "../core/safe";
+import { textSelection } from "../core/selection";
 import { linkDialog } from "../ui/link-dialog";
 import { commandItem } from "../ui/toolbar";
 
@@ -15,7 +16,7 @@ export interface LinkInfo {
 
 /** The whole link around the cursor or the start of the selection. */
 export function getLink(state: EditorState): LinkInfo | null {
-  const { $from, empty } = state.selection;
+  const { $from, empty } = textSelection(state);
   const { parent, parentOffset } = $from;
   if (!parent.inlineContent) return null;
   const type = state.schema.marks.link;
@@ -45,6 +46,7 @@ const setLink: ExtensionCommand = (args) => {
     const type = schema.marks.link;
     const { $from, $to } = selection;
     if (!$from.parent.inlineContent || !$from.parent.type.allowsMarkType(type)) return false;
+    if (!dispatch) return true;
 
     const current = getLink(state);
     const { from, to } = selection.empty && current ? current : selection;
@@ -58,7 +60,7 @@ const setLink: ExtensionCommand = (args) => {
     } else {
       tr.removeMark(from, to, type).addMark(from, to, mark);
     }
-    dispatch?.(tr.scrollIntoView());
+    dispatch(tr.scrollIntoView());
     return true;
   };
 };
@@ -110,6 +112,8 @@ export function link(): Extension {
           handlePaste(view, _event, slice) {
             const url = slice.content.textBetween(0, slice.content.size, "\n").trim();
             if (!/^https?:\/\/\S+$/i.test(url)) return false;
+            // Inside a link, the URL is pasted as text. The link keeps its address.
+            if (view.state.selection.empty && getLink(view.state)) return false;
             return setLink({ href: url })(view.state, view.dispatch);
           },
         },

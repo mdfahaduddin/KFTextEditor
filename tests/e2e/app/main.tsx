@@ -164,6 +164,8 @@ const cases: Record<string, () => ReactNode> = {
   controlled: () => <Controlled readOnly={params.has("readonly")} />,
   debounced: () => <Controlled delay={300} />,
   normalised: () => <Controlled back={(h) => h.replaceAll("</p>", "</p>\n")} />,
+  "normalised-late": () => <Controlled delay={200} back={(h) => h.replaceAll("</p>", "</p>\n")} />,
+  null: () => <KFEditor value={null} placeholder="Empty" />,
   external: () => (
     <Controlled>{(set) => <button id="external" onClick={() => set("<p>external</p>")}>Replace</button>}</Controlled>
   ),

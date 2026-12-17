@@ -16,11 +16,12 @@ import { commandItem, type ToolbarItem } from "../ui/toolbar";
 function changeType(type: NodeType, attrs: Attrs | null = null): Command {
   return (state, dispatch) => {
     if (!setBlockType(type, attrs)(state)) return false;
+    if (!dispatch) return true;
     const { tr, selection } = state;
     for (const { $from, $to } of selection.ranges)
       tr.setBlockType($from.pos, $to.pos, type, (node) =>
         type.spec.attrs && "align" in type.spec.attrs ? { ...blockAttrs.keep(node), ...attrs } : attrs);
-    dispatch?.(tr.scrollIntoView());
+    dispatch(tr.scrollIntoView());
     return true;
   };
 }
@@ -32,11 +33,13 @@ export function updateBlocks(name: string, next: (current: unknown) => unknown):
     let found = false;
     for (const { $from, $to } of selection.ranges)
       state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
+        // Without `dispatch` one block is enough. The toolbar asks after every change, also in long documents.
+        if (found && !dispatch) return false;
         if (!node.isTextblock || !(name in node.attrs)) return;
         const value = next(node.attrs[name]);
         if (value === undefined) return;
         found = true;
-        tr.setNodeAttribute(pos, name, value);
+        if (dispatch) tr.setNodeAttribute(pos, name, value);
       });
     if (found) dispatch?.(tr.scrollIntoView());
     return found;

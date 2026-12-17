@@ -19,6 +19,7 @@ export function base(): Extension {
         inline: true,
         group: "inline",
         selectable: false,
+        linebreakReplacement: true, // becomes a line in a code block, and back
         parseDOM: [{ tag: "br" }],
         toDOM: () => ["br"],
         leafText: () => "\n",

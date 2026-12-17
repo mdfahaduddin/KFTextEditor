@@ -3,7 +3,7 @@ import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
 import { keymap } from "prosemirror-keymap";
 import type { Mark, Node, Schema } from "prosemirror-model";
-import { EditorState, type Plugin, type Transaction } from "prosemirror-state";
+import { EditorState, TextSelection, type Plugin, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { defaultExtensions } from "../extensions";
 import { placeholderPlugin } from "../extensions/placeholder";
@@ -15,6 +15,7 @@ import { defaultToolbar, Toolbar } from "../ui/toolbar";
 import { blend, ensureContrast, isDark, parseColor, toCSS, type RGB } from "./color";
 import { combineExtensions, type Extension, type ExtensionCommand } from "./extension";
 import { isEmptyDocument, modelParser, parseHTML, serializeHTML } from "./html";
+import { textSelection } from "./selection";
 import { measureBackground, watchTheme, type Theme } from "./theme";
 
 export interface EditorOptions {
@@ -136,7 +137,21 @@ export class Editor {
 
   /** Replaces the document and clears undo history. Does not call `onChange`. */
   setHTML(html: string): void {
-    this.view.updateState(this.createState(html));
+    const { doc, selection } = this.view.state;
+    let state = this.createState(html);
+    const start = state.doc.content.findDiffStart(doc.content);
+    if (this.view.hasFocus()) {
+      // Someone is typing here, so keep the cursor at the same text.
+      const end = start === null ? null : doc.content.findDiffEnd(state.doc.content);
+      const shift = state.doc.content.size - doc.content.size;
+      const move = (pos: number) => {
+        if (start === null || pos <= start) return pos;
+        return pos >= end!.a ? Math.max(pos + shift, start) : Math.min(pos, Math.max(end!.b, start));
+      };
+      const at = (pos: number) => state.doc.resolve(Math.min(move(pos), state.doc.content.size));
+      state = state.apply(state.tr.setSelection(TextSelection.between(at(selection.anchor), at(selection.head))));
+    }
+    this.view.updateState(state);
     this.notify();
   }
 
@@ -187,7 +202,7 @@ export class Editor {
 
   /** Whether the selection starts inside a node such as "blockquote" or "bullet_list". */
   isInside(node: string): boolean {
-    const { $from } = this.view.state.selection;
+    const { $from } = textSelection(this.view.state);
     for (let depth = $from.depth; depth > 0; depth--) if ($from.node(depth).type.name === node) return true;
     return false;
   }
@@ -281,11 +296,16 @@ export class Editor {
     if (!type) throw new Error(`Unknown mark "${name}"`);
     const { doc, selection, storedMarks } = this.view.state;
     const found: (Mark | undefined)[] = [];
+    const spaces: (Mark | undefined)[] = [];
     if (!selection.empty)
       for (const { $from, $to } of selection.ranges)
-        doc.nodesBetween($from.pos, $to.pos, (node) => {
-          if (node.isText) found.push(type.isInSet(node.marks));
+        doc.nodesBetween($from.pos, $to.pos, (node, pos, parent) => {
+          if (!node.isText || !parent?.type.allowsMarkType(type)) return;
+          const text = node.text!.slice(Math.max($from.pos - pos, 0), $to.pos - pos);
+          // Commands skip spaces at the edge of a selection, so spaces must not decide.
+          (text.trim() ? found : spaces).push(type.isInSet(node.marks));
         });
+    if (!found.length) found.push(...spaces);
     return found.length ? found : [type.isInSet(storedMarks ?? selection.$from.marks())];
   }
 

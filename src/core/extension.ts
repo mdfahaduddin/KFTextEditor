@@ -3,6 +3,7 @@ import { keymap } from "prosemirror-keymap";
 import { Schema, type MarkSpec, type NodeSpec } from "prosemirror-model";
 import type { Command, Plugin } from "prosemirror-state";
 import type { ToolbarItem } from "../ui/toolbar";
+import { onText } from "./selection";
 
 /** Builds a command from optional arguments. Validate `args`: they come from app code. */
 export type ExtensionCommand = (args?: unknown) => Command;
@@ -53,6 +54,9 @@ export function combineExtensions(extensions: Extension[]): Combined {
   const ctx: ExtensionContext = { schema };
   const commands: Record<string, ExtensionCommand> = {};
   for (const extension of extensions) addUnique(commands, extension.commands?.(ctx), "command");
+  for (const [name, command] of Object.entries(commands)) commands[name] = (args) => onText(command(args));
+  const keys = ({ keys }: Extension) =>
+    Object.fromEntries(Object.entries(keys?.(ctx) ?? {}).map(([key, command]) => [key, onText(command)]));
 
   return {
     schema,
@@ -61,7 +65,7 @@ export function combineExtensions(extensions: Extension[]): Combined {
     plugins: [
       ...extensions.flatMap((e) => e.plugins?.(ctx) ?? []),
       inputRules({ rules: extensions.flatMap((e) => e.inputRules?.(ctx) ?? []) }),
-      ...extensions.flatMap((e) => (e.keys ? [keymap(e.keys(ctx))] : [])),
+      ...extensions.flatMap((e) => (e.keys ? [keymap(keys(e))] : [])),
     ],
   };
 }
