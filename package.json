@@ -51,6 +51,8 @@
     "build": "tsup && node scripts/build-css.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "example": "node scripts/example.mjs",
+    "test:next": "playwright test --config playwright.next.config.ts",
     "typecheck": "tsc -p .",
     "size": "size-limit"
   },
