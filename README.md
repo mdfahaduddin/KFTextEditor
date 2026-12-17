@@ -2,12 +2,13 @@
 
 A free rich text editor for React and Next.js. MIT licensed: no paid tier, licence key, usage limit or tracking, in open or closed source products.
 
-> **Status: in development, not on npm yet.** Clean-up of content pasted from Word is not ready.
+> **Status: in development, not on npm yet.**
 
 - Text formatting, headings, lists, checklists, links, quotes and code blocks
 - Images: upload, paste, drop, resize, align and caption
 - YouTube and Vimeo videos
 - Tables: merge and split cells, header rows, column widths, cell colours
+- Clean pasting from Word, Excel, Google Docs and web pages
 - Follows your app's theme, light, dark or custom, with no setup
 - Menus work inside modal dialogs
 - Plain HTML in and out
@@ -40,18 +41,34 @@ In the Next.js Pages Router, import `kfeditor/styles.css` in `pages/_app.tsx`.
 |---|---|
 | `value`, `onChange` | Controlled HTML. An empty document is `""`. |
 | `defaultValue` | Starting HTML, when you do not control the value |
-| `toolbar` | Button names in order, with `"\|"` between groups, or `false` |
+| `toolbar` | Button names in order, with `"\|"` between groups, or `false`. See [Toolbar](#toolbar). |
 | `placeholder`, `readOnly`, `autoFocus` | As usual |
 | `minHeight`, `maxHeight` | A number means px. Content scrolls past the maximum. |
 | `theme` | `"auto"` (default), `"light"` or `"dark"` |
 | `labels` | Replaces interface text, for example `{ bold: "মোটা" }`. Keys: `defaultLabels`. |
-| `extensions` | Your own features |
+| `extensions` | Your own features, added to the built-in ones. See [Your own features](#your-own-features). |
 | `onImageUpload` | Stores an image file. See [Images](#images). |
 | `onError` | Failed uploads |
 
 `toolbar`, `labels`, `extensions`, `autoFocus` and whether there is an `onImageUpload` are read once. To change them later, give the component a new `key`.
 
-A `ref` has `getHTML()`, `setHTML(html)`, `getText()`, `isEmpty()`, `focus()` and `run(command, args)`.
+A `ref` has `getHTML()`, `setHTML(html)`, `getText()`, `isEmpty()`, `focus()` and `run(command, args)`. See [Commands](#commands).
+
+### Toolbar
+
+All buttons, in their normal order:
+
+- `undo`, `redo`, `blockType`, `fontFamily`, `fontSize`
+- `bold`, `italic`, `underline`, `strike`, `textColor`, `highlight`, `clearFormatting`
+- `align`, `lineHeight`, `bulletList`, `orderedList`, `checklist`, `outdent`, `indent`
+- `link`, `image`, `video`, `table`, `blockquote`, `codeBlock`, `horizontalRule`
+- `code`, `subscript`, `superscript`
+
+```tsx
+const toolbar = ["bold", "italic", "|", "bulletList", "link"]; // outside the component
+
+<KFEditor toolbar={toolbar} />
+```
 
 ### Images
 
@@ -79,9 +96,63 @@ Double-click an image to change its description, caption and width. Captions are
 
 The table button shows a size grid. Inside a table it shows the commands for rows, columns and cells. Drag over cells to select several, and drag a column's border to change its width.
 
+### Pasting
+
+Text from Word, Excel, Google Docs, Google Sheets and web pages keeps its headings, lists, tables and formatting. The standard font and colour of the source stay behind, so the text takes on the look of your app. Ctrl+Shift+V (⌘⇧V) pastes plain text.
+
+Browsers cannot read images inside a Word document, so those must be added separately.
+
 ### Keyboard
 
 Alt+F10 moves from the text to the toolbar, and Escape closes a menu. Ctrl+K (⌘K) adds a link. In a table, Tab and Shift+Tab move between cells, and Tab in the last cell adds a row. In a list, Tab and Shift+Tab nest and lift, and Ctrl+Enter ticks a checklist item.
+
+### Commands
+
+Run these with `run(command, args)` on the `ref`. They return `false` if they do not apply where the cursor is.
+
+| Commands | Argument |
+|---|---|
+| `undo`, `redo`, `clearFormatting`, `indent`, `outdent`, `insertHorizontalRule` | |
+| `toggleBold`, `toggleItalic`, `toggleUnderline`, `toggleStrike`, `toggleCode`, `toggleSubscript`, `toggleSuperscript` | |
+| `toggleBulletList`, `toggleOrderedList`, `toggleChecklist`, `toggleChecked`, `toggleBlockquote`, `toggleCodeBlock`, `setParagraph` | |
+| `setHeading` | `1` to `6` |
+| `setTextColor`, `setHighlight`, `setFontFamily`, `setFontSize` | A CSS value, or `null` to remove it |
+| `setAlign`, `setLineHeight` | `"center"`, `"1.5"` and so on, or `null` |
+
+Links, images, videos and tables:
+
+| Commands | Argument |
+|---|---|
+| `setLink`, `removeLink` | `{ href, text, newTab }` |
+| `setImage` | `{ src, alt, caption, width }` |
+| `insertVideo` | `{ url }` |
+| `insertTable` | `{ rows, cols, header }` |
+| `addRowBefore`, `addRowAfter`, `addColumnBefore`, `addColumnAfter`, `deleteRow`, `deleteColumn`, `deleteTable` | |
+| `mergeCells`, `splitCell`, `toggleHeaderRow`, `toggleHeaderColumn` | |
+| `setCellColor` | A CSS colour, or `null` |
+
+### Your own features
+
+An extension can add commands, keys, buttons and content. Built-in features are made the same way. Commands and content use [ProseMirror](https://prosemirror.net/docs/guide/).
+
+```ts
+import type { Extension } from "kfeditor";
+
+export const today: Extension = {
+  name: "today",
+  commands: () => ({
+    insertToday: () => (state, dispatch) => {
+      dispatch?.(state.tr.insertText(new Date().toLocaleDateString()));
+      return true;
+    },
+  }),
+  toolbar: [{ name: "today", run: (editor) => editor.run("insertToday") }],
+};
+```
+
+```tsx
+<KFEditor extensions={[today]} toolbar={["bold", "today"]} labels={{ today: "Insert date" }} />
+```
 
 ## Theme
 
@@ -96,7 +167,7 @@ With `theme="auto"` the editor measures the colours around it, so it does not ma
 }
 ```
 
-With shadcn/ui and Tailwind 4: `--kf-accent: var(--primary)`.
+With shadcn/ui and Tailwind 4: `--kf-accent: var(--primary)`. The editor is tested with Tailwind 3 and 4, shadcn/ui, MUI and Bootstrap, on pages and in their dialogs.
 
 Colours that would be hard to read on the current theme, such as black text in dark mode, are shown in a readable shade. The saved HTML keeps the original colour.
 
@@ -184,17 +255,9 @@ const clean = sanitizeHtml(html, {
 
 Loading HTML keeps what the editor supports and drops the rest. Text is kept, but unknown tags, classes and styles are removed. A table's caption becomes a line of text above it. Images stored inside the HTML (`data:` addresses) and links around images are also removed. Keep a copy of old content before saving over it.
 
-## Develop
+## Contribute
 
-Needs Node 22.12 or newer.
-
-```bash
-npm install
-npx playwright install
-npm run check
-```
-
-`npm run example` builds the Next.js example in `examples/next` with the packed package. Start it with `npm --prefix examples/next start`.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
