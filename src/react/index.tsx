@@ -86,7 +86,10 @@ export const KFEditor = forwardRef<KFEditorRef, KFEditorProps>(function KFEditor
       waiting.current = null;
       editor.setHTML(value);
     }, 30);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      waiting.current = null;
+    };
   }, [value]);
 
   useEffect(() => editorRef.current?.setReadOnly(readOnly), [readOnly]);

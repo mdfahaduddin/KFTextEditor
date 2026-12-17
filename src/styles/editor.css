@@ -381,3 +381,12 @@
   font-size: 12px;
   text-align: center;
 }
+/* High-contrast modes replace colours, which would make all swatches and all button states look the same. */
+@media (forced-colors: active) {
+  .kf .kf-swatch {
+    forced-color-adjust: none;
+  }
+  .kf :is(.kf-button:is([aria-pressed="true"], [aria-expanded="true"]), .kf-option[aria-selected="true"], .kf-size-cell[data-on]) {
+    border: 2px solid Highlight;
+  }
+}

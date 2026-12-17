@@ -1,7 +1,8 @@
 import { wrappingInputRule } from "prosemirror-inputrules";
 import { Fragment, type Node, type NodeType } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from "prosemirror-schema-list";
-import { Selection, TextSelection, type Command, type EditorState } from "prosemirror-state";
+import { Selection, TextSelection, type Command, type EditorState, type Transaction } from "prosemirror-state";
+import { blockAttrs } from "../core/block-attrs";
 import { textSelection } from "../core/selection";
 import { commandItem } from "../ui/toolbar";
 import type { Extension } from "../core/extension";
@@ -66,6 +67,17 @@ function listFromBlocks(listType: NodeType, itemType: NodeType): Command {
   };
 }
 
+/** Starts a new item, with the alignment and other settings of the line before. */
+const splitItem = (type: NodeType): Command => (state, dispatch, view) => {
+  const before = state.selection.$from.parent;
+  const keepSettings = (tr: Transaction) => {
+    const { $from } = tr.selection;
+    dispatch!(tr.setNodeMarkup($from.before(), null, { ...$from.parent.attrs, ...blockAttrs.keep(before) }));
+  };
+  const attrs = type.name === "check_item" ? { checked: false } : undefined;
+  return splitListItem(type, attrs)(state, dispatch && keepSettings, view);
+};
+
 /** Turns a list on or off, or changes the type of the list around the selection. */
 export function toggleList(listType: NodeType, itemType: NodeType): Command {
   return (state, dispatch, view) => {
@@ -112,7 +124,7 @@ export function lists(): Extension {
         attrs: { start: { default: 1, validate: "number" } },
         content: "list_item+",
         group: "block",
-        parseDOM: [{ tag: "ol", getAttrs: (dom) => ({ start: (dom as HTMLOListElement).start || 1 }) }],
+        parseDOM: [{ tag: "ol", getAttrs: (dom) => ({ start: (dom as HTMLOListElement).start }) }],
         toDOM: ({ attrs }) => ["ol", attrs.start === 1 ? {} : { start: attrs.start }, 0],
       },
       list_item: {
@@ -129,7 +141,7 @@ export function lists(): Extension {
     keys: ({ schema: { nodes } }) => ({
       "Mod-Shift-8": toggleList(nodes.bullet_list, nodes.list_item),
       "Mod-Shift-7": toggleList(nodes.ordered_list, nodes.list_item),
-      Enter: onItem((type) => splitListItem(type, type.name === "check_item" ? { checked: false } : undefined)),
+      Enter: onItem(splitItem),
       Tab: tab(sinkListItem),
       "Shift-Tab": tab(liftListItem),
     }),

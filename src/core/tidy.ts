@@ -3,6 +3,32 @@
 const textBlock = "p, h1, h2, h3, h4, h5, h6";
 const block = `${textBlock}, ul, ol, div, table, figure, blockquote, pre, hr, img, iframe`;
 
+const lines = `${textBlock}, li, td, th`;
+
+/** The line break a block ends with, if any. Browsers do not show it: there is nothing after it. */
+function lastBreak(block: Element): Element | null {
+  let last: Node | null = block;
+  while (last?.hasChildNodes()) {
+    last = last.lastChild;
+    while (last && last.nodeType === 3 && !last.textContent!.trim() && last.previousSibling) last = last.previousSibling;
+  }
+  const element = last as Element | null;
+  return element?.nodeName === "BR" && element.closest(lines) === block ? element : null;
+}
+
+/** Many editors save a blank line as `<p><br></p>`. Here the break would count as a second line. */
+function tidyLastBreaks(dom: ParentNode): void {
+  for (const block of dom.querySelectorAll(lines)) lastBreak(block)?.remove();
+}
+
+/** The opposite, for saving: a break someone added at the end shows only when another one follows it. */
+export function doubleLastBreaks(dom: ParentNode): void {
+  for (const block of dom.querySelectorAll(lines)) {
+    const last = lastBreak(block);
+    last?.after(last.cloneNode());
+  }
+}
+
 /** Many editors save an image inside a paragraph, which would stay behind, empty. */
 function tidyImages(dom: ParentNode, document: Document): void {
   for (const paragraph of dom.querySelectorAll("p")) {
@@ -149,6 +175,7 @@ function alignCell(cell: HTMLTableCellElement, document: Document): void {
 export function tidy(dom: Node): void {
   const root = dom as HTMLElement;
   const document = root.ownerDocument;
+  if (!root.querySelector("[data-pm-slice]") && !root.closest?.("[data-pm-slice]")) tidyLastBreaks(root); // not for our own copies
   tidyFonts(root, document);
   tidyImages(root, document);
   tidyNestedLists(root, document);

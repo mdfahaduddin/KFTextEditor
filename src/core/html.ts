@@ -1,9 +1,9 @@
 import { DOMParser as ModelParser, DOMSerializer, Fragment, Slice, type Node, type Schema } from "prosemirror-model";
 import { EditorState } from "prosemirror-state";
 import { fixTables } from "prosemirror-tables";
-import { tidy } from "./tidy";
+import { doubleLastBreaks, tidy } from "./tidy";
 
-const ignored = ["script", "style", "title", "meta", "template", "noscript"];
+const ignored = ["script", "style", "title", "meta", "template", "noscript", "textarea", "select", "svg"];
 
 export function isEmptyDocument(doc: Node): boolean {
   const first = doc.firstChild;
@@ -88,5 +88,6 @@ export function serializeHTML(doc: Node): string {
   const container = target.createElement("div");
   const { content } = writeSpaces(doc);
   container.append(DOMSerializer.fromSchema(doc.type.schema).serializeFragment(content, { document: target }));
+  doubleLastBreaks(container);
   return container.innerHTML;
 }
